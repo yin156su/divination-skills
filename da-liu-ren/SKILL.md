@@ -277,7 +277,7 @@ python3 scripts/liuren.py -q "问题" [时间参数]
 | 文件 | 内容 |
 |------|------|
 | `references/ke-ti.md` | 课体分类大全（阴阳贵贱、三元课、专旺课等 50+ 课体）|
-| `references/san-chuan.md` | 三传生克详解（初中末传动静、病药、返吟伏吟）|
+| `references/san-chuan.md` | 三传生克详解（三传基本含义、与日干生克、动静、病药、判断要诀）|
 | `references/tian-jiang.md` | 十二天将深度解析（将将相生克、临位叠加、组合效应）|
 | `references/shen-sha.md` | 神煞大全（天乙贵人、驿马、桃花、文昌、劫煞等 60+）|
 | `references/jiu-zong-men.md` | 九宗门起法详解（贼克/比用/涉害/遥克/昴星/别责/八专/伏吟/反吟）|
