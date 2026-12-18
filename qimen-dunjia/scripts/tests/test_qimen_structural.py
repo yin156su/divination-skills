@@ -15,6 +15,7 @@ import inspect
 import os
 import re
 import sys
+import pytest
 from datetime import date, timedelta
 
 _d = os.path.dirname(os.path.abspath(__file__))
@@ -74,6 +75,7 @@ def test_zhifu_falls_on_hour_stem_palace():
     print(f"✅ 值符落宫={zbf}（时干宫）值符星={c.chart[zbf]['star']}")
 
 
+@pytest.mark.slow  # 扫描型回归：80 天 × 4 时辰 = 320 盘覆盖六仪
 def test_zhifu_star_follows_yi():
     """值符星顺序：戊蓬/己芮/庚冲/辛辅/壬寄芮/癸心"""
     assert YI_TO_STAR == {"戊": "天蓬", "己": "天芮", "庚": "天冲",

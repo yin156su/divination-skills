@@ -7,6 +7,7 @@
 """
 import os
 import sys
+import pytest
 # 定位共享历法库 sanzhi：兼容部署布局(shared_assets/sanzhi)与仓库布局(_shared)
 _d = os.path.dirname(os.path.abspath(__file__))
 while (not os.path.isdir(os.path.join(_d, "shared_assets", "sanzhi"))
@@ -204,6 +205,7 @@ def test_zhiyun_output_contains_method():
     print(f"✅ 输出包含定局法标识：{d['ju']['yuan_method']} 符头={d['ju']['fu_tou']} 置闰={d['ju']['zhi_run']}")
 
 
+@pytest.mark.slow  # 扫描型回归：全年寻盘 + 两年越界扫描（约 960 盘）
 def test_zhifu_palace_zhongwu_ji_kun2():
     """回归：值符落宫/值符起宫落在中五时必须寄坤二，不得返回5 或越界
 

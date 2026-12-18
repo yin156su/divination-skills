@@ -13,6 +13,7 @@
 import json
 import os
 import sys
+import pytest
 from datetime import date, timedelta
 
 _d = os.path.dirname(os.path.abspath(__file__))
@@ -75,6 +76,7 @@ def test_zhuanpan_zhongwu_never_matches():
     print("✅ 转盘中五不判格")
 
 
+@pytest.mark.slow  # 扫描型回归：60 盘验证中五寄宫行为
 def test_zhuanpan_zhongwu_all_same_gan():
     """转盘中五 480 盘全为 X+X——这是跳过中五的直接依据"""
     d0 = date(2026, 1, 1)
@@ -90,6 +92,7 @@ def test_zhuanpan_zhongwu_all_same_gan():
     print(f"✅ 转盘中五 {same}/{n} 全为同干（故不可判伏吟类）")
 
 
+@pytest.mark.slow  # 扫描型回归：60 盘验证飞盘中五实落
 def test_feipan_zhongwu_matches():
     """飞盘：中五实落，可以产出格局（且非恒同干）"""
     found = same = n = 0

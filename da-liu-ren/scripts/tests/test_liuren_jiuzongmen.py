@@ -12,6 +12,7 @@
 """
 import os
 import sys
+import pytest
 from datetime import date, timedelta
 
 _d = os.path.dirname(os.path.abspath(__file__))
@@ -63,6 +64,7 @@ def test_aliases_removed():
     print("✅ 占位死代码已清除")
 
 
+@pytest.mark.slow  # 扫描型回归：_find_bazhuan 扫描至多 2400 课找八专样本
 def test_bazhuan_zhongmo_is_gan_shang():
     """八专：中传、末传俱取干上神"""
     cases = _find_bazhuan()
@@ -74,6 +76,7 @@ def test_bazhuan_zhongmo_is_gan_shang():
     print(f"✅ 八专中末传俱取干上神（验 {len(cases)} 课）")
 
 
+@pytest.mark.slow  # 扫描型回归：_find_bazhuan 扫描至多 2400 课找八专样本
 def test_bazhuan_chu_by_koujue():
     """八专初传：阳日第一课上神顺数三、阴日第四课上神逆数三"""
     cases = _find_bazhuan()
@@ -92,6 +95,7 @@ def test_bazhuan_chu_by_koujue():
     print(f"✅ 八专初传合口诀（阳日{yang_n} 阴日{yin_n}）")
 
 
+@pytest.mark.slow  # 扫描型回归：遍历多日多时找别责触发样本
 def test_bieze_trigger_condition():
     """别责法：课程去重=3（有一课上下同神，4课退化为3课）且无克 才触发
 
@@ -140,6 +144,7 @@ def test_bieze_trigger_condition():
     print(f"✅ 别责法触发条件正确（验 {hit} 课）")
 
 
+@pytest.mark.slow  # 扫描型回归：600 天 × 2 时辰 = 1200 课找遥克样本
 def test_yaoke_picks_birike():
     """遥克：蒿矢优先弹射；多候选时取与日干阴阳相同者（比用）"""
     hit = multi = 0
@@ -175,6 +180,7 @@ def test_yaoke_picks_birike():
     print(f"✅ 遥克取用正确（验 {hit} 课，其中多候选 {multi} 课）")
 
 
+@pytest.mark.slow  # 扫描型回归：200 天 × 3 时辰 = 600 课验三传齐备
 def test_all_courses_have_sanchuan():
     """各门三传齐备性"""
     n = 0
