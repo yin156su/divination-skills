@@ -24,16 +24,18 @@ ELEMENT_MAP = {
     "壬":"水","癸":"水","亥":"水","子":"水",
 }
 
-# 月将表：中气后启用
-YUE_JIANG_TABLE = {
-    (2, 19): "亥", (3, 21): "戌", (4, 20): "酉",
-    (5, 21): "申", (6, 21): "未", (7, 23): "午",
-    (8, 23): "巳", (9, 23): "辰", (10, 24): "卯",
-    (11, 22): "寅", (12, 22): "丑", (1, 20): "子",
-}
+# 月将：改按中气时刻精确推算（2026-12-18 审计 F8）。
+# 旧版 (月,日) 硬编码表随每年节气实际日期漂移 ±1 天，且表外兜底「巳」
+# 致全年绝大多数日月将错。现复用 liuren 的时刻精确版 get_yuejiang。
+try:
+    from liuren import get_yuejiang as _liuren_get_yuejiang
+except ImportError:  # 模块被独立加载（scripts 目录不在 sys.path）时兜底
+    _liuren_get_yuejiang = None
 
-def get_yue_jiang(year, month, day):
-    return YUE_JIANG_TABLE.get((month, day), "巳")
+def get_yue_jiang(year, month, day, hour=None):
+    if _liuren_get_yuejiang is None:
+        raise RuntimeError("月将计算需要 liuren.get_yuejiang（中气时刻精确版），请确保 scripts 目录在 sys.path")
+    return _liuren_get_yuejiang(year, month, day, hour)
 
 # 贵人歌：日干 → (昼贵, 夜贵)
 GUI_REN = {
@@ -94,14 +96,16 @@ class JinKouJueCalculator:
         self.shi_gan = l.getTimeInGanZhi()[0]
         self.shi_zhi = l.getTimeInGanZhi()[1]
         self.yue_zhi = l.getMonthInGanZhi()[1]
-        self.yue_jiang = get_yue_jiang(self.year, self.month, self.day)
+        self.yue_jiang = get_yue_jiang(self.year, self.month, self.day, self.hour)
         self.gui_zhi = GUI_REN[self.ri_gan]
 
     def _calculate(self):
         self.di_fen = self.direction if self.direction in EARTHLY_BRANCHES else "子"
         offset = (BRANCH_TO_IDX[self.yue_jiang] - BRANCH_TO_IDX[self.shi_zhi] + 12) % 12
         self.jiang_shen = EARTHLY_BRANCHES[(BRANCH_TO_IDX[self.di_fen] + offset) % 12]
-        is_day = 4 <= BRANCH_TO_IDX[self.shi_zhi] <= 17
+        # 昼夜分界（2026-12-18 审计 F8）：卯辰巳午未申为昼，酉戌亥子丑寅为夜。
+        # 旧版 4<=idx<=17（idx 上限 11）把酉戌亥误判为昼、卯误判为夜。
+        is_day = BRANCH_TO_IDX[self.shi_zhi] in (3, 4, 5, 6, 7, 8)  # 卯辰巳午未申
         gui_zhi = self.gui_zhi[0] if is_day else self.gui_zhi[1]
         self.gui_shen = gui_zhi
         gui_gan = get_dun_gan(self.ri_gan, gui_zhi)

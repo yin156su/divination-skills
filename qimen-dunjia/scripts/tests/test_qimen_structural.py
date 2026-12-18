@@ -28,7 +28,7 @@ sys.path.insert(0, os.path.join(_d, "shared_assets", "sanzhi") if os.path.isdir(
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
-from qimen import QimenChart, STAR_RING, STAR_HOME, YI_TO_STAR, EIGHT_PALACE_ORDER  # noqa: E402
+from qimen import QimenChart, STAR_RING, STAR_HOME, EIGHT_PALACE_ORDER  # noqa: E402
 
 PAL8 = [1, 2, 3, 4, 6, 7, 8, 9]
 TBL = "甲子戊甲戌己甲申庚甲午辛甲辰壬甲寅癸"
@@ -70,16 +70,20 @@ def test_zhifu_falls_on_hour_stem_palace():
     c = QimenChart(2026, 8, 31, 16)
     zbf = c._zhifu_palace()
     assert c.chart[zbf]["dipan"] == c.shi_gan, "值符落宫地盘应为时干"
-    assert c.chart[zbf]["star"] == YI_TO_STAR[c.xun_yi], "值符宫应见值符星"
+    # 值符星 = 旬首仪地盘所在宫之本位星（2026-12-18 审计 F1，随局数变）
+    assert c.chart[zbf]["star"] == STAR_HOME[c._find_zhifu_palace()], "值符宫应见值符星（旬首仪本位星）"
     assert c.chart[zbf]["shen"] == "值符", "值符落宫应见值符神"
     print(f"✅ 值符落宫={zbf}（时干宫）值符星={c.chart[zbf]['star']}")
 
 
 @pytest.mark.slow  # 扫描型回归：80 天 × 4 时辰 = 320 盘覆盖六仪
 def test_zhifu_star_follows_yi():
-    """值符星顺序：戊蓬/己芮/庚冲/辛辅/壬寄芮/癸心"""
-    assert YI_TO_STAR == {"戊": "天蓬", "己": "天芮", "庚": "天冲",
-                          "辛": "天辅", "壬": "天芮", "癸": "天心"}
+    """值符星 = 旬首仪地盘所在宫之本位星（2026-12-18 审计 F1）。
+
+    旧版断言固定映射（戊蓬/己芮/庚冲/辛辅/壬寄芮/癸心）已废弃——
+    该映射仅在旬首仪恰坐本位宫的少数局偶然正确。本测试改为逐盘校验
+    通行规则 STAR_HOME[旬首宫]，并保留六仪覆盖检查。
+    """
     seen = set()
     d0 = date(2026, 1, 1)
     for k in range(80):
@@ -87,8 +91,10 @@ def test_zhifu_star_follows_yi():
         for h in (0, 6, 12, 18):
             c = QimenChart(d.year, d.month, d.day, h)
             zbf = c._zhifu_palace()
-            assert c.chart[zbf]["star"] == YI_TO_STAR[c.xun_yi], (
-                f"{d} {h}时 仪={c.xun_yi} 值符宫{zbf}星={c.chart[zbf]['star']}"
+            expected = STAR_HOME[c._find_zhifu_palace()]
+            assert c.chart[zbf]["star"] == expected, (
+                f"{d} {h}时 仪={c.xun_yi} 旬首宫={c._find_zhifu_palace()} "
+                f"值符宫{zbf}星应{expected}，实={c.chart[zbf]['star']}"
             )
             seen.add(c.xun_yi)
     assert seen == set("戊己庚辛壬癸"), f"未覆盖全部六仪：{seen}"

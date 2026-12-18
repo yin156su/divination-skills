@@ -176,20 +176,25 @@ def get_yuejiang(year, month, day, hour=None, provider=None):
         except Exception:
             pass
 
-    # 路径2：直接从 solar 计算——向前扫描最多 60 天找中气
-    # ponytail: 原写法把 date/timedelta/calendar 三个 import 塞在循环里（反复 import，
-    # 且 calendar 仅在负日兜底分支才用到、正常路径从不触发，属死代码）。
-    # 现把 import 提到函数顶部，回退改用 date-timedelta 原生跨月处理，删除手工负日分支。
-    base_dt = _date(year, month, day)
-    for offset in range(60):
-        dt = base_dt - _td(days=offset)
-        ss = _Solar(dt.year, dt.month, dt.day, 12, 0, 0)
-        ll = ss.getLunar()
+    # 路径2：直接从 solar 计算——按占时时刻精确比较，找最近的中气。
+    # 2026-12-18 审计 F5：旧版恒用每日 12:00 探测 prevJieQi 且弃用 hour 参数，
+    # 中气交于 12:00 后的日子，交节后的时辰仍用旧将。
+    # 现从占时时刻找最近节气，若为节（非中气）则跳到该节气时刻前一日 00:00
+    # 继续回找（中气必在前一个节之前约半月，至多几跳）。
+    from datetime import datetime as _dt
+    h = 12 if hour is None else hour
+    cur = _Solar(year, month, day, h, 0, 0)
+    for _ in range(6):
+        ll = cur.getLunar()
         jq = ll.getPrevJieQi()
         jq_name = jq.getName() if hasattr(jq, 'getName') else ""
         # 中气判断：冬至/大寒/雨水/春分/谷雨/小满/夏至/大暑/处暑/秋分/霜降/小雪
         if jq_name in _ZHONG_QI_NAMES:
             return YUE_JIANG_BY_JIEQI[jq_name]
+        # 是节：跳到该节气时刻前一日 00:00 继续回找
+        js = jq.getSolar()
+        base = _dt(js.getYear(), js.getMonth(), js.getDay()) - _td(days=1)
+        cur = _Solar(base.year, base.month, base.day, 0, 0, 0)
     # 兜底
     _FALLBACK = {"子":"子","丑":"丑","寅":"寅","卯":"卯","辰":"辰","巳":"巳",
                  "午":"午","未":"未","申":"申","酉":"酉","戌":"戌","亥":"亥"}
@@ -204,7 +209,16 @@ class DefaultLunarProvider:
         class _Data:
             pass
         d = _Data()
-        d.ganzhi_day = l.getDayInGanZhi()
+        # 晚子时（23:00-23:59）换日（2026-12-18 审计 F6）：六壬传统「子时起课，
+        # 日干支按次日计算」。旧版日柱用 getDayInGanZhi（午夜换日→当日）、时柱
+        # 用 getTimeInGanZhi（子时换日→次日时干支），两套口径混用（如丙寅日+
+        # 庚子时）。现统一为子时换日口径。
+        if hour == 23:
+            from datetime import date as _date, timedelta as _td
+            nd = _date(year, month, day) + _td(days=1)
+            d.ganzhi_day = _Solar(nd.year, nd.month, nd.day, 12, 0, 0).getLunar().getDayInGanZhi()
+        else:
+            d.ganzhi_day = l.getDayInGanZhi()
         d.ganzhi_time = l.getTimeInGanZhi()
         d.ganzhi_month = l.getMonthInGanZhi()
         d.ganzhi_year = l.getYearInGanZhi() if hasattr(l, 'getYearInGanZhi') else (l.getYear(), l.getMonth(), l.getDay())
@@ -435,6 +449,18 @@ class LiuRenCalculator:
     # --- 1. 伏吟 ---
     def _fu_yin(self):
         self.jiu_zong_men = "伏吟法"
+        # 癸日伏吟「有克取克」（2026-12-18 审计 F4）：
+        # 癸寄丑，伏吟盘寄宫上神即丑；丑土克癸水，「有克」→ 取克者为用：
+        # 初传丑、中=丑刑=戌、末=戌刑=未。
+        # 据：心印赋注「有克者取克，不过癸乙二干而已」；
+        # 《大全课经集订讹》「此六癸日初传丑，中传戌，末传未是也」。
+        # 乙日特例（仅乙酉日有克，酉金克乙木）文献未充分核实，暂不实现 [C]。
+        if self.ri_gan == "癸":
+            c1 = "丑"
+            c2 = XING.get(c1, c1)
+            c3 = XING.get(c2, c2)
+            self.san_chuan = {"chu": c1, "zhong": c2, "mo": c3}
+            return
         yang = self.ri_gan in "甲丙戊庚壬"
         if yang:
             c1 = self.si_ke[0]["shang"]
@@ -458,9 +484,12 @@ class LiuRenCalculator:
         # 检查四课是否有克
         candidates = self._find_zei_ke()
         if candidates:
-            # 有克则回落贼克法
-            self.jiu_zong_men = "返吟法(回落贼克)"
-            self._resolve_zei_ke(candidates)
+            # 有克则回落贼克/比用/涉害核心链（2026-12-18 审计 F2：
+            # 旧版直接取 candidates[0]，绕过比用/涉害，致返吟有克盘
+            # 初传取错——心印赋注「克之少者重审元首取之，多则知一涉害取之」）。
+            self._zei_ke_bi_yu_she_hai()
+            method = (self.jiu_zong_men or "贼克法").replace("法", "")
+            self.jiu_zong_men = f"返吟法（回落{method}）"
             return
         # 无克：取日支驿马为初传，支上神为中传，干上神为末传
         self.jiu_zong_men = "返吟法"
@@ -592,10 +621,21 @@ class LiuRenCalculator:
             elif rel_up == "克":      # 上克下
                 result.append({"shang": ke["shang"], "di": ke["di"], "idx": i, "type": "上克下"})
         # 下贼上优先
-        xia_ke = [c for c in result if c["type"] == "下贼上"]
+        # 重复课去重（2026-12-18 审计 F3）：同一(下神,上神)出现在多课中
+        # 只计一个候选——旧版不去重，致重复克课的重审课误入比用再误入
+        # 涉害（如丙寅日亥时「巳上申」见于一、四两课）。与别责门的课程
+        # 去重口径一致（见 _is_bieze）。
+        seen = set()
+        deduped = []
+        for c in result:
+            key = (c["di"], c["shang"])
+            if key not in seen:
+                seen.add(key)
+                deduped.append(c)
+        xia_ke = [c for c in deduped if c["type"] == "下贼上"]
         if xia_ke:
             return xia_ke
-        return result
+        return deduped
 
     def _resolve_zei_ke(self, candidates):
         """确定三传"""
@@ -746,7 +786,9 @@ class LiuRenCalculator:
         if gui_di in SHUN_POS:
             order, step = TIAN_JIANG_SHUN, 1
         else:
-            order, step = TIAN_JIANG_NI, -1
+            # 逆布：TIAN_JIANG_NI 已是 SHUN 的倒序表（贵人在首），应配正步长。
+            # 旧版配 -1，双重反转代数抵消，输出恒为顺布（2026-12-18 审计 F1）。
+            order, step = TIAN_JIANG_NI, 1
 
         gui_idx = BRANCH_TO_IDX[gui_zhi]
         self.tian_jiang_list = []

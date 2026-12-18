@@ -19,7 +19,7 @@ sys.path.insert(0, os.path.join(_d, "shared_assets", "sanzhi") if os.path.isdir(
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
-from qimen import QimenChart, DOOR_HOME, BRANCH_TO_IDX
+from qimen import QimenChart, DOOR_HOME, BRANCH_TO_IDX, STAR_HOME
 
 PAL8 = [1, 2, 3, 4, 6, 7, 8, 9]
 
@@ -42,11 +42,14 @@ def test_zhifu_zhishi():
     assert c.chart[zhifu_palace]["dipan"] == c.shi_gan == "壬", (
         f"值符宫{zhifu_palace}地盘应为时干壬，实际{c.chart[zhifu_palace]['dipan']}"
     )
-    # 值符星随旬首仪（戊→天蓬）
-    assert c.chart[zhifu_palace]["star"] == "天蓬", (
-        f"戊仪值符星应天蓬，实际{c.chart[zhifu_palace]['star']}"
+    # 值符星 = 旬首仪地盘所在宫之本位星（2026-12-18 审计 F1：随局数变，非固定映射）
+    # 本盘阳遁8局立春上元：戊@宫8 → 值符星应天任（旧版固定映射误给天蓬）
+    expected_star = STAR_HOME[c._find_zhifu_palace()]
+    assert c.chart[zhifu_palace]["star"] == expected_star, (
+        f"值符星应为旬首仪{c.xun_yi}本宫({c._find_zhifu_palace()})之星{expected_star}，"
+        f"实际{c.chart[zhifu_palace]['star']}"
     )
-    print(f"✅ 值符定位正确：旬首{c.xun_shou}，值符落宫{zhifu_palace}（时干宫），值符星天蓬")
+    print(f"✅ 值符定位正确：旬首{c.xun_shou}，值符落宫{zhifu_palace}（时干宫），值符星{expected_star}")
 
 
 def test_zhishi_steps():

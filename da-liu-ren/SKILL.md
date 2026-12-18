@@ -281,7 +281,7 @@ python3 scripts/liuren.py -q "问题" [时间参数]
 | `references/tian-jiang.md` | 十二天将深度解析（将将相生克、临位叠加、组合效应）|
 | `references/shen-sha.md` | 神煞大全（天乙贵人、驿马、桃花、文昌、劫煞等 60+）|
 | `references/jiu-zong-men.md` | 九宗门起法详解（贼克/比用/涉害/遥克/昴星/别责/八专/伏吟/反吟）|
-| `references/bi-fa-fu.md` | 毕法赋断语集成（100 条经典赋文自动匹配）|
+| `references/bi-fa-fu.md` | 毕法赋断语集成（51 条断语自动匹配；断语为自撰撮要，非《毕法赋》赋文原文，真文百条待采集重建——2026-12-18 审计 F7）|
 | `references/jin-kou-jue.md` | 金口诀快速起课法（人元/贵神/将星/地分四位）|
 | `references/an-li.md` | 经典案例库（200+ 实战案例：求财/婚姻/疾病/官非/失物/考试）|
 | `references/chutu-wenxian.md` | **出土文献与学术研究集成**（严敦杰式盘三篇+冉景中古天文学+黑水城TK172+张雨丝天盘布局+丁媛素问交叉+典籍版本谱系更新）|

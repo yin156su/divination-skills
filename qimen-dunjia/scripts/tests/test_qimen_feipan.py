@@ -27,7 +27,7 @@ sys.path.insert(0, os.path.join(_d, "shared_assets", "sanzhi") if os.path.isdir(
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
-from qimen import QimenChart, STAR_HOME, YI_TO_STAR_FEI, STAR_RING_FEI  # noqa: E402
+from qimen import QimenChart, STAR_HOME, STAR_RING_FEI  # noqa: E402
 
 PAL8 = [1, 2, 3, 4, 6, 7, 8, 9]
 CASES = ((2026, 1, 15, 10), (2026, 2, 4, 16), (2026, 8, 31, 16), (2025, 3, 8, 0))
@@ -52,8 +52,10 @@ def test_feipan_star_ring_canonical():
     assert STAR_RING_FEI == [STAR_HOME[p] for p in range(1, 10)]
     assert STAR_RING_FEI == ["天蓬", "天芮", "天冲", "天辅", "天禽",
                             "天心", "天柱", "天任", "天英"]
-    assert YI_TO_STAR_FEI["壬"] == "天禽", "飞盘壬仪值符星应天禽（本位中五），不寄芮"
-    print("✅ 飞盘星序/值符星映射正确")
+    # 值符星规则（2026-12-18 审计 F1）：旬首仪本位星；飞盘中五实落，
+    # 甲辰壬仪值符星=中五天禽（不寄芮）——行为由 test_feipan_zhifu_and_shen 覆盖
+    assert STAR_HOME[5] == "天禽", "飞盘壬仪（甲辰旬）值符星应中五天禽，不寄芮"
+    print("✅ 飞盘星序/值符星规则正确")
 
 
 def test_feipan_no_jikun2():
@@ -109,8 +111,10 @@ def test_feipan_zhifu_and_shen():
         pz = c._zhifu_palace()
         tg_pal = [p for p in range(1, 10) if c.chart[p]["dipan"] == c.shi_gan][0]
         assert pz == tg_pal, f"{y}-{m}-{d} {h}时 值符落宫应=时干宫{tg_pal}，实得{pz}"
-        assert c.chart[pz]["star"] == YI_TO_STAR_FEI[c.xun_yi], (
-            f"仪{c.xun_yi} 值符宫{pz}星应{YI_TO_STAR_FEI[c.xun_yi]}，实得{c.chart[pz]['star']}"
+        # 值符星 = 旬首仪地盘所在宫之本位星（2026-12-18 审计 F1；飞盘中五实落→天禽）
+        expected = STAR_HOME[c._find_zhifu_palace()]
+        assert c.chart[pz]["star"] == expected, (
+            f"仪{c.xun_yi} 值符宫{pz}星应{expected}（旬首宫本位星），实得{c.chart[pz]['star']}"
         )
         assert c.chart[pz]["shen"] == "值符", "值符神应落值符落宫"
     print("✅ 飞盘值符落宫/星/神一致")

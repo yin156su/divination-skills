@@ -75,17 +75,14 @@ except ImportError:
 # 奇门遁甲专用常量（仅保留奇门特有，通用常量从 sanzhi 导入）
 # ============================================================
 
-# 洛书九宫顺序（跳中五）
-# 注：本引擎经检测确认按"洛书数序"走宫即可产出内部一致的盘面（盘面无重复宫、
-# 八门自值使门起顺布、九星自值符宫起顺布）。曾一度改用八卦方位环
-# [1,8,3,4,9,2,7,6] 反而导致地盘空洞、盘面错乱，已回滚，勿再改。
-#
-# 口径说明（2026-10-11 实测核对）：
-#   本引擎八门/九星/八神统一按【洛书数序环】(本列表) 走宫，这是"数序环"流派口径；
-#   另一口径是【八卦方位环】(物理方位 [1,8,3,4,9,2,7,6])。两者是并列的流派选择，
-#   同盘内星/门/神三盘各自内部始终自洽（实测 160 盘 0 混用错位），差异只在
-#   "跳中五时按哪个序走下一宫"。切勿把"数序环非等距刚性"当成 bug——那不是缺陷，
-#   是本引擎的既定口径；外部用"方位环刚性"这把尺子量会得出错误结论。
+# 洛书九宫顺序（跳中五）——遗留常量。
+# 2026-12-18 审计 F3：旧版天盘/九星/八门/八神统一沿本"数序环"走宫并自称
+# "数序环流派口径"，但该口径无文献出处，且与八卦方位环的本位矛盾：九星环
+# [蓬任冲辅英芮柱心] 与八门环 [开休生伤杜景死惊] 的本位恰与方位环吻合，
+# 沿数序环布局致伏吟盘八门不回本位（违《烟波钓叟歌》句解"生门在八宫门不离
+# 宫谓之伏吟"、《奇门旨归》"伏吟格天地盘奇仪星门皆同"）。转动层已改用下方
+# 方位环 DIRECTION_RING；本地盘布干（_make_dipan 按局数 1-9 数序）不受影响，
+# 本环与位次表保留作历史参考与测试兼容。
 EIGHT_PALACE_ORDER = [1, 2, 3, 4, 6, 7, 8, 9]
 
 # 八门原始宫位（洛书宫号 → 门名）——据《烟波钓叟歌》八门定位
@@ -96,24 +93,31 @@ DOOR_HOME = {6: "开门", 1: "休门", 8: "生门", 3: "伤门", 4: "杜门", 9:
 # ponytail: 8 元素常数表，一次建好；仅性能优化，不改变任何排盘结果。
 EIGHT_PALACE_POS = {p: i for i, p in enumerate(EIGHT_PALACE_ORDER)}
 
+# 八卦方位环（物理顺时针：坎1→艮8→震3→巽4→离9→坤2→兑7→乾6）。
+# 2026-12-18 审计 F3：转盘的天盘干/九星/八门/八神转动均沿此环刚性旋转。
+# 依据：daoisms 转盘例手工复算逐字吻合方位环刚性旋转；九星本位环
+# [蓬任冲辅英芮柱心] 与八门本位环 [开休生伤杜景死惊] 均为此环上的连续序列，
+# 伏吟盘星门俱回本位。地盘布干仍按局数数序，不在此环。
+DIRECTION_RING = [1, 8, 3, 4, 9, 2, 7, 6]
+DIR_POS = {p: i for i, p in enumerate(DIRECTION_RING)}
+
 # 九星原始宫位——据《御定奇门宝鉴》九星定位（含中五天禽）
 STAR_HOME = {1: "天蓬", 2: "天芮", 3: "天冲", 4: "天辅", 5: "天禽",
              6: "天心", 7: "天柱", 8: "天任", 9: "天英"}
 
-# 转盘九星环（跳中五，共八位）
+# 转盘九星环（跳中五，共八位）——遗留常量：星盘布局已改"星随干转"
+# （star(p)=天盘干来源宫之本位星，2026-12-18 审计 F1/F3），此环不再参与排盘。
 # ⚠️ 转盘之天禽不独立转位（中五常驻），故环中不含天禽；
 # 甲辰壬之值符星为天禽，转盘寄坤二，按"芮禽"同宫处理，归入天芮位。
 STAR_RING = [STAR_HOME[p] for p in EIGHT_PALACE_ORDER]  # 蓬 芮 冲 辅 心 柱 任 英
 
-# 旬首仪 → 转盘值符星（据《烟波钓叟歌》"甲子戊起天蓬"系，依次落本位）
-# 转盘天禽不独立转位（中五常驻），故甲辰壬之值符星寄坤二，按"芮禽同宫"归入天芮位
-YI_TO_STAR = {"戊": "天蓬", "己": "天芮", "庚": "天冲",
-              "辛": "天辅", "壬": "天芮", "癸": "天心"}
-
-# 旬首仪 → 飞盘值符星（飞盘九星实落九宫，中五得天禽，不寄坤二）
-# 故甲辰壬之值符星即天禽（本位在中五），与转盘的"寄芮"不同
-YI_TO_STAR_FEI = {"戊": "天蓬", "己": "天芮", "庚": "天冲",
-                  "辛": "天辅", "壬": "天禽", "癸": "天心"}
+# 值符星（2026-12-18 审计 F1）：= 旬首仪地盘所在宫之本位星 STAR_HOME[旬首宫]，
+# 随局数变（《奇门遁甲统宗》"地盘旬首所临之宫，其星即为值符"；《神奇之门》
+# "与旬首所在地盘宫位对应的天盘上的九星之一就是值符"）。旧版 YI_TO_STAR/
+# YI_TO_STAR_FEI 固定映射（戊蓬/己芮/庚冲/辛辅/壬芮禽/癸心）已删除——
+# 该映射仅在旬首仪恰坐本位宫的少数局偶然正确，其余局全盘皆错。
+# 转盘：旬首宫经 _find_zhifu_palace() 已寄二（中五→2→天芮，芮禽同宫）；
+# 飞盘：中五实落（→5→天禽）。
 
 # 飞盘九星序（含中五天禽，按洛书数序 1..9）
 STAR_RING_FEI = [STAR_HOME[p] for p in range(1, 10)]  # 蓬 芮 冲 辅 禽 心 柱 任 英
@@ -304,23 +308,31 @@ class QimenChart:
         - 九星：值符星自值符落宫起，按洛书数序飞布九宫（**含中五**，中五天禽）
         - 八门：值使门入中宫后飞布；八门恒为八数，中五不落
         """
-        # ---- 八门：值使门落宫（自值符落宫走 时支-旬首支 步，按八宫飞布序）----
+        # ---- 八门：值使门落宫 ----
+        # 值使门 = 旬首仪地盘宫之本位门（2026-12-18 审计 F2 同源规则；
+        # 中五无门，甲辰旬暂按寄坤二取死门 [C]）。
+        # [C] 落宫起数点/门环次序待对完整飞盘参考盘专项核实：旧版自值符落宫
+        #     （时干宫）起数，审计认为应自旬首宫起数（飞盘文献例"从四宫起甲午"），
+        #     且飞盘门环次序（数序环本位序）与转盘（方位环）不同——飞盘非默认盘式，
+        #     本次仅修值使门名与值符星，落宫逻辑暂留并如实标注。
+        pv = self._find_zhifu_palace()
         sz_idx = BRANCH_TO_IDX[self.shi_zhi]
         xun_zhi = self.xun_shou[1] if len(self.xun_shou) >= 2 else "子"
         steps = (sz_idx - BRANCH_TO_IDX.get(xun_zhi, 0)) % 12
         palace = self._fly8(pz)[steps % 8]
         self.zhimen_palace = palace
+        self.zhishi_door = DOOR_HOME.get(pv, "死门")
 
         doors = ["开门", "休门", "生门", "伤门", "杜门", "景门", "死门", "惊门"]
-        zhimen_door = DOOR_HOME.get(palace, "开门")
-        if zhimen_door in doors:
-            doors.remove(zhimen_door)
-            doors.insert(0, zhimen_door)
+        if self.zhishi_door in doors:
+            doors.remove(self.zhishi_door)
+            doors.insert(0, self.zhishi_door)
         for p, door in zip(self._fly8(palace), doors):
             self.chart.setdefault(p, {})["men"] = door
 
         # ---- 九星：值符星自值符落宫起，按洛书数序飞布九宫（含中五）----
-        zhifu_star = YI_TO_STAR_FEI.get(self.xun_yi, "天蓬")
+        # 值符星 = 旬首仪地盘所在宫之本位星（2026-12-18 审计 F1；飞盘中五实落→天禽）
+        zhifu_star = STAR_HOME[pv]
         si = STAR_RING_FEI.index(zhifu_star)
         for k, p in enumerate(self._fly9(pz)):
             self.chart.setdefault(p, {})["star"] = STAR_RING_FEI[(si + k) % 9]
@@ -461,8 +473,9 @@ class QimenChart:
         且非伏吟时八干的相对位次也与地盘不符。
         """
         pz = self._zhifu_palace()                                  # 时干宫（值符加临处）
-        pz_pos = EIGHT_PALACE_POS[pz]
-        pv = EIGHT_PALACE_POS[self._find_zhifu_palace()]            # 旬首仪本宫位次
+        # 2026-12-18 审计 F3：天盘干旋转改用八卦方位环（旧为数序环）
+        pz_pos = DIR_POS[pz]
+        pv = DIR_POS[self._find_zhifu_palace()]                     # 旬首仪本宫位次
         di = {p: self.chart[p].get("dipan") for p in range(1, 10)}
 
         for p in range(1, 10):
@@ -470,8 +483,8 @@ class QimenChart:
                 self.chart.setdefault(5, {})["tianpan"] = di[5]     # 中五不参与八宫环
                 continue
             # 内盘位次回退 (pz_pos - pos(v))，甲时 pz_pos==pv → 恒等 → 伏吟
-            inner_pos = (EIGHT_PALACE_POS[p] - pz_pos + pv) % 8
-            self.chart.setdefault(p, {})["tianpan"] = di[EIGHT_PALACE_ORDER[inner_pos]]
+            inner_pos = (DIR_POS[p] - pz_pos + pv) % 8
+            self.chart.setdefault(p, {})["tianpan"] = di[DIRECTION_RING[inner_pos]]
 
     def _make_renpan(self):
         """人盘：八门九星飞布
@@ -488,49 +501,48 @@ class QimenChart:
 
         # ---- 值符宫：转盘取时干宫（值符加时干），非旬首仪本宫 ----
         zbf = self._zhifu_palace()
+        # ---- 旬首仪本宫（值使门名与星轮之源；转盘中五已寄坤二）----
+        pv = self._find_zhifu_palace()
 
-        # ---- 八门：值使门落宫计算 ----
-        # 时支序号 - 旬首支序号 = 步数（模12）
+        # ---- 八门：值使门落宫计算（2026-12-18 审计 F2）----
+        # 值使门 = 旬首仪地盘宫之本位门（《奇门遁甲统宗》"其门即为值使"；
+        # 甲辰旬中五寄坤二 → 死门为值使，与《统宗》"甲辰在中宫寄于坤二……死门为使"合）。
+        # 落宫自旬首仪本宫起数：时支序号-旬首支序号=步数，阳顺阴逆，
+        # 数穿九宫含中五（《神奇之门》"辰时在五宫"）；落中五则寄坤二（转盘通行）。
         sz_idx = BRANCH_TO_IDX[self.shi_zhi]
         xun_zhi = self.xun_shou[1] if len(self.xun_shou) >= 2 else "子"
         xb_idx = BRANCH_TO_IDX.get(xun_zhi, 0)
         steps = (sz_idx - xb_idx) % 12
-
-        # 从值符宫走 steps 步（跳过中五，仅八宫）
-        palace = zbf
-        for _ in range(steps):
-            if palace in EIGHT_PALACE_POS:
-                cur_idx = EIGHT_PALACE_POS[palace]
-                next_idx = (cur_idx + step) % 8
-                palace = EIGHT_PALACE_ORDER[next_idx]
-            else:
-                palace = EIGHT_PALACE_ORDER[0]
+        zhishi_door = DOOR_HOME.get(pv, "开门")
+        palace = ((pv - 1 + steps * step) % 9) + 1
+        if palace == 5:
+            palace = 2  # 中五寄坤二（转盘）
         self.zhimen_palace = palace
+        self.zhishi_door = zhishi_door
 
-        # 八门布局：从值使门落宫起，按 DOOR_HOME 原始顺序
+        # 八门布局：值使门落其宫，余七门按 [开休生伤杜景死惊] 环
+        # 沿八卦方位环顺时针（恒定方向，不论阴阳遁）排布——门环本位与
+        # DOOR_HOME 一致（伏吟盘八门俱回本位），daoisms 转盘例逐字吻合。
         doors = ["开门", "休门", "生门", "伤门", "杜门", "景门", "死门", "惊门"]
-        zhimen_door = DOOR_HOME.get(palace, "开门")
-        if zhimen_door in doors:
-            doors.remove(zhimen_door)
-            doors.insert(0, zhimen_door)
-        start_door_idx = EIGHT_PALACE_POS.get(palace, 0)
-        for i, door in enumerate(doors):
-            fi = (start_door_idx + i * step) % 8
-            p = EIGHT_PALACE_ORDER[fi]
+        zsm_idx = doors.index(zhishi_door)
+        men_start = DIR_POS[palace]
+        for k, door in enumerate(doors):
+            p = DIRECTION_RING[(men_start + (k - zsm_idx)) % 8]
             self.chart.setdefault(p, {})["men"] = door
 
-        # ---- 九星：值符星随旬首仪，自值符宫起排 ----
-        # 星序用 STAR_RING（跳中五，天禽寄坤二）：
-        # 曾误用 [蓬,任,冲,辅,英,芮,柱,心]，致 5 个宫位星名错位；
-        # 值符星也曾恒以天蓬起，旬首仪非戊时全错。此处一并修正。
+        # ---- 九星：星随干转（2026-12-18 审计 F1/F3）----
+        # 值符星 = 旬首仪地盘所在宫之本位星（随局数变，不再用固定六仪映射）；
+        # 每星携带其本地盘宫之干随天盘刚性旋转（《神奇之门》"其余八星连同
+        # 它们原来地盘内所携带的六仪三奇也一一写在运转到的宫内"）：
+        # star(p) = 天盘干 p 来源宫的本位星（与 _make_tianpan 的 inner_pos 同源）。
         star_palaces_9 = [1, 2, 3, 4, 6, 7, 8, 9]  # 洛书顺序，跳过中五
-        zbf_idx = EIGHT_PALACE_POS.get(zbf, 0)
-        zhifu_star = YI_TO_STAR.get(self.xun_yi, "天蓬")
-        si = STAR_RING.index(zhifu_star)          # 值符星在环中的位次
-        for i, p in enumerate(star_palaces_9):
-            star = STAR_RING[(si + (i - zbf_idx) * step) % 8]
-            self.chart.setdefault(p, {})["star"] = star
-        # 值符宫必落值符星（旋转式已保证，此处为自证性断言）
+        zhifu_star = STAR_HOME[pv]
+        pz_pos = DIR_POS[zbf]
+        pv_pos = DIR_POS[pv]
+        for p in star_palaces_9:
+            src = DIRECTION_RING[(DIR_POS[p] - pz_pos + pv_pos) % 8]
+            self.chart.setdefault(p, {})["star"] = STAR_HOME[src]
+        # 值符宫必落值符星（自证性断言）
         assert self.chart[zbf]["star"] == zhifu_star, "值符星未落值符宫"
         # 中五：地盘干留在中五（可读），但星不显于中五——转盘之理寄坤二
         self.chart.setdefault(5, {}).pop("star", None)
@@ -559,10 +571,11 @@ class QimenChart:
         """
         step = 1 if self.is_yang_dun else -1
         zbf = self._zhifu_palace()
-        start_idx = EIGHT_PALACE_POS.get(zbf, 0)
+        # 2026-12-18 审计 F3：八神布列改用八卦方位环（阳顺时针/阴逆时针）
+        start_idx = DIR_POS.get(zbf, 0)
         for i, shen in enumerate(BASHEN_ORDER):
             fi = (start_idx + i * step) % 8
-            p = EIGHT_PALACE_ORDER[fi]
+            p = DIRECTION_RING[fi]
             self.chart.setdefault(p, {})["shen"] = shen
 
     def _load_geju_db(self):
@@ -631,6 +644,8 @@ class QimenChart:
             "xun_shou": self.xun_shou,
             "xun_yi": self.xun_yi,
             "kong_wang": self.kong_wang,
+            "zhimen": {"door": getattr(self, "zhishi_door", None),
+                       "palace": self.zhimen_palace},
             "chart": {str(k): v for k, v in self.chart.items()},
             "geju": self._match_geju(),
             "weather": self.weather,

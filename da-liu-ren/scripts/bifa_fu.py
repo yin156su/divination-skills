@@ -2,7 +2,8 @@
 # -*- coding: utf-8 -*-
 """
 大六壬·毕法赋自动匹配引擎 v1.0
-收录经典《毕法赋》100条断语，自动匹配课盘特征，输出原文与释义
+收录 51 条毕法赋断语（自撰撮要，非《毕法赋》通行百法赋文原文——2026-12-18 审计 F7；
+真文赋库待采集重建），自动匹配课盘特征，输出断语与释义
 """
 
 from typing import Dict, List, Optional, Any
@@ -45,7 +46,7 @@ def get_relation(elem1: str, elem2: str) -> str:
 
 
 # ============================================================
-# 毕法赋数据库（精选 50 条核心赋文，可扩展到 100 条）
+# 毕法赋断语数据库（51 条自撰撮要断语；注：非《毕法赋》通行赋文原文，见审计 F7）
 # ============================================================
 
 BI_FA_FU_DB = [
@@ -638,10 +639,11 @@ def get_bifa_fu_text(chart_data: dict) -> str:
     if not matches:
         return "暂无匹配毕法赋断语。"
     
-    lines = ["=" * 50, "📜 毕法赋自动断语", "=" * 50]
+    lines = ["=" * 50, "📜 毕法赋自动断语", "=" * 50,
+             "（注：下方「断语」为本库自撰撮要，非《毕法赋》通行百法赋文原文；见 2026-12-18 审计 F7）"]
     for m in matches:
         lines.append(f"\n【{m['id']}】{m['title']}（{m['category']}）")
-        lines.append(f"  赋文：{m['original']}")
+        lines.append(f"  断语：{m['original']}")
         lines.append(f"  释义：{m['interpretation']}")
     lines.append("\n" + "=" * 50)
     return "\n".join(lines)
