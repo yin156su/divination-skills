@@ -242,6 +242,13 @@ def test_yao_ke_before_bie_ze_degenerate():
             f"{day} 遥克三传应 {'/'.join(sc)}，实际 {c.san_chuan}"
 
 
+def test_year_ganzhi_uses_lichun_boundary():
+    """年柱以立春分界（2026-12-19 与奇门同步修正）：1998-01-29 春节后、立春前
+    仍属丁丑年；旧版以春节为界错进一年。"""
+    c = LiuRenCalculator(1998, 1, 29, 12)
+    assert c.nian_gan_zhi == "丁丑", f"1998-01-29 年柱应丁丑（立春界），实际 {c.nian_gan_zhi}"
+
+
 def test_bie_ze_without_yao_ke_still_bie_ze():
     """[遥克/别责顺序] 课程退化且无内克、**无遥克** → 仍别责（顺序调整不误伤）。
     L1 戊午日 寅/午/午；L6 丙辰日 亥/午/午；L7 辛酉日 丑/酉/酉。"""

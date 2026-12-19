@@ -221,7 +221,13 @@ class DefaultLunarProvider:
             d.ganzhi_day = l.getDayInGanZhi()
         d.ganzhi_time = l.getTimeInGanZhi()
         d.ganzhi_month = l.getMonthInGanZhi()
-        d.ganzhi_year = l.getYearInGanZhi() if hasattr(l, 'getYearInGanZhi') else (l.getYear(), l.getMonth(), l.getDay())
+        # 年柱以立春分界（干支纪年随节气，非春节；2026-12-19 修正，与 sanzhi.lunar 同步）
+        if hasattr(l, 'getYearInGanZhiByLiChun'):
+            d.ganzhi_year = l.getYearInGanZhiByLiChun()
+        elif hasattr(l, 'getYearInGanZhi'):
+            d.ganzhi_year = l.getYearInGanZhi()
+        else:
+            d.ganzhi_year = (l.getYear(), l.getMonth(), l.getDay())
         return d
 
 # 传统天气占断（由 sanzhi.weather_traditional 统一提供，见下）

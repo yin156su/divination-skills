@@ -132,6 +132,19 @@ def test_to_text_ju_uses_governed_jieqi():
             f"{y}-{m}-{d} {h}时「局：」行应显示所管节气{expect}，实际：{line}")
 
 
+def test_year_ganzhi_uses_lichun_boundary():
+    """年柱以立春分界（2026-12-19 真实案例 N4 发现）：1998-01-29 在春节（01-28）
+    后、立春（02-04）前，干支纪年仍属丁丑年。旧版 getYearInGanZhi 以春节为界，
+    春节~立春间年柱错进一年（戊寅）。《神奇之门》海湾案例（丁丑年癸丑月丙子日）
+    同证立春界。"""
+    c = QimenChart(1998, 1, 29, 22)
+    assert c.to_dict()["time_info"]["ganzhi_year"] == "丁丑", \
+        f"1998-01-29 年柱应丁丑（立春界），实际 {c.ganzhi_year}"
+    # 对照：立春后（1998-02-05）才是戊寅
+    c2 = QimenChart(1998, 2, 5, 12)
+    assert c2.ganzhi_year == "戊寅", f"1998-02-05 年柱应戊寅，实际 {c2.ganzhi_year}"
+
+
 def test_f2b_zhishi_counts_from_center5_actual_palace():
     """[F2 补充，2026-12-19 真实案例 Q9] 旬首仪在中五时，值使落宫须自**实宫五**
     起数（数穿九宫含中五），而非自寄宫坤二起数。

@@ -107,7 +107,9 @@ class DefaultLunarProvider(LunarProvider):
         
         data = LunarData(
             year=year, month=month, day=day, hour=hour, minute=minute, second=second,
-            ganzhi_year=l.getYearInGanZhi(),
+            # 年柱以立春分界（干支纪年随节气，非春节；2026-12-19 修正——
+            # 旧版 getYearInGanZhi 以春节为界，春节~立春间年柱错一位）
+            ganzhi_year=getattr(l, 'getYearInGanZhiByLiChun', l.getYearInGanZhi)(),
             ganzhi_month=l.getMonthInGanZhi(),
             ganzhi_day=l.getDayInGanZhi(),
             ganzhi_time=l.getTimeInGanZhi(),
