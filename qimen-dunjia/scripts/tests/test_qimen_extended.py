@@ -187,8 +187,7 @@ def test_zhiyun_zhiyun_vs_chaibu():
     from sanzhi import get_yuan
     from qimen import DefaultLunarProvider
     provider = DefaultLunarProvider()
-    lunar_data = provider.get_lunar_data(2026, 6, 21, 12)
-    chaibu_yuan = get_yuan(2026, 6, 21, lunar_data.prev_jieqi_name, provider)
+    chaibu_yuan = get_yuan(2026, 6, 21, provider)
     
     # 置闰法因置闰插入，三元序列会与拆补法不同
     assert c_zhiyun.zhi_run in [True, False], "置闰状态应明确"

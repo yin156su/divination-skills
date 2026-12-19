@@ -382,9 +382,10 @@ class QimenChart:
 
         支持三种定局法（由 self.dunjia_method 选择，默认 zhiyun）：
         - 置闰法（"zhiyun"，默认，据《烟波钓叟歌》正统）：以符头甲己日为准，芒种/大雪置闰
-        - 拆补法（"chaibu"）：节气交刻为绝对基准、不置闰；三元界限仍循甲/己符头日
-          （残上→中元→下元→补上，据《神奇之门》；2026-12-19 审计 F7 修复，
-          旧版纯天数计数系茅山式做法，与文献不符）
+        - 拆补法（"chaibu"）：不置闰、不判超神接气；取 ≤ 当日的最近甲/己符头，
+          以符头地支定元（子午卯酉上/寅申巳亥中/辰戌丑未下），节气取占时当前节气。
+          2026-12-19 真实案例复核定案（4 站 7 案例 7/7 一致）；旧残上→补上顺序法
+          与公开排盘不符（4/7 错），已存档为 sanzhi.jieqi.get_yuan_canshang_variant
         - 茅山法（"maoshan"）：本引擎未接入，显式回退置闰法并告警
 
         ⚠️ 三法不可混用：同一断局自始至终用同一套规则。
@@ -427,13 +428,10 @@ class QimenChart:
                 dun_str = "阳遁" if self.is_yang_dun else "阴遁"
             dlog(f"置闰法三元: 元={self.yuan}({self.yuan_idx}), 符头={self.fu_tou}, 置闰={self.zhi_run}, 所管节气={governed}")
         else:
-            # 拆补法（节气为绝对基准，直接用占时历法节气，不置闰；三元界限
-            # 仍循甲/己符头：残上→中→下→补上，见 sanzhi.jieqi.get_yuan。
-            # 显式传交节/次节气日期，避免 hour=12 推导与占时时刻不一致）
+            # 拆补法（不置闰、不判超神接气；节气取占时历法节气，三元由
+            # ≤当日最近甲/己符头之地支定，见 sanzhi.jieqi.get_yuan）
             self.jieqi_governed = None
-            yuan = get_yuan(self.year, self.month, self.day, jieqi, provider,
-                            jieqi_date=lunar_data.prev_jieqi_date,
-                            next_jieqi_date=lunar_data.next_jieqi_date)
+            yuan = get_yuan(self.year, self.month, self.day, provider)
             self.yuan = ["上元", "中元", "下元"][yuan]
             self.yuan_idx = yuan
             self.zhi_run = False

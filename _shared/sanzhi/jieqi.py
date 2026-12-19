@@ -141,14 +141,68 @@ def _day_gan(d: date, lunar_provider) -> str:
     return l.getDayGan()
 
 
-def get_yuan(year: int, month: int, day: int, jieqi_name: str,
-             lunar_provider=None,
-             jieqi_date: Optional[date] = None,
-             next_jieqi_date: Optional[date] = None) -> int:
-    """拆补法三元（0=上元, 1=中元, 2=下元）
+# 符头地支定元：子午卯酉上元、寅申巳亥中元、辰戌丑未下元
+# （拆补法主流口径，2026-12-19 真实案例复核定案，见 references/chaoshen-jieqi.md）
+YUAN_BY_FUTOU_ZHI = {
+    "子": 0, "午": 0, "卯": 0, "酉": 0,      # 上元
+    "寅": 1, "申": 1, "巳": 1, "亥": 1,      # 中元
+    "辰": 2, "戌": 2, "丑": 2, "未": 2,      # 下元
+}
 
-    据《神奇之门》（张代祥）拆补法：三元排在一个节气内，节气交刻为
-    绝对边界（不置闰），但三元界限仍循甲/己符头日：
+
+def _day_zhi(d: date, lunar_provider) -> str:
+    """日支（借 provider 历法接口取日干支次字）"""
+    l = lunar_provider.get_solar(d.year, d.month, d.day, 12).getLunar()
+    return l.getDayZhi()
+
+
+def find_fu_tou(d: date, lunar_provider) -> date:
+    """≤ d 的最近甲/己日（含 d 当日）= 管本日符头。甲/己每5天一见，至多回溯5步。"""
+    for _ in range(5):
+        if _day_gan(d, lunar_provider) in ("甲", "己"):
+            return d
+        d = d - timedelta(days=1)
+    raise RuntimeError(f"拆补符头寻日异常：{d} 起5日内未见甲/己日")
+
+
+def get_yuan(year: int, month: int, day: int, lunar_provider=None) -> int:
+    """拆补法三元（0=上元, 1=中元, 2=下元）——符头地支定元
+
+    拆补法主流口径（2026-12-19 真实案例复核定案，与公开排盘工具一致）：
+    - 取 ≤ 查询日（含当日）的最近甲/己日为符头，管本日；
+    - 符头地支定元：子午卯酉→上元，寅申巳亥→中元，辰戌丑未→下元；
+      每符头管5天；
+    - 不置闰、不判超神接气，无残上/补上概念；节气取占时当前节气
+      （由调用方确定），局数按 节气+元 查表。
+
+    证据：4 个公开排盘站 7 案例（2026-12-19 复测 Q2–Q8）与本口径 7/7 一致；
+    旧实现为残上→中→下→补上顺序法（存档于 get_yuan_canshang_variant），
+    与公开口径 4/7 不符（Q4–Q7 定局错误），故废弃为默认。
+    旧注释源引「《神奇之门》（张代祥）」有误：该书作者为张志春（2026-12-19
+    多源核验：上图书目、原书后记署名），其书中是否载此顺序口径待核。
+    """
+    if lunar_provider is None:
+        from .lunar import DefaultLunarProvider
+        lunar_provider = DefaultLunarProvider()
+
+    ft = find_fu_tou(date(year, month, day), lunar_provider)
+    return YUAN_BY_FUTOU_ZHI[_day_zhi(ft, lunar_provider)]
+
+
+def get_yuan_canshang_variant(year: int, month: int, day: int, jieqi_name: str,
+                              lunar_provider=None,
+                              jieqi_date: Optional[date] = None,
+                              next_jieqi_date: Optional[date] = None) -> int:
+    """拆补法残上→中→下→补上顺序法（变体，仅存档对照，非默认）
+
+    [C] 源归属待核：原注释称据《神奇之门》（张代祥），但《神奇之门》作者实为
+    张志春（2026-12-19 多源核验），书中是否载此残上/补上顺序口径待核原书。
+    真实案例复测（2026-12-19）：本口径与 4 个公开排盘站（7 案例）不符，
+    Q4–Q7 定局错误（如 2026-12-19 符头甲子应阴遁4局上元，本口径得阴1局下元），
+    已由 get_yuan（符头地支定元）取代为默认。保留仅供流派对照。
+
+    规则：三元排在一个节气内，节气交刻为绝对边界（不置闰），但三元界限
+    仍循甲/己符头日：
 
     - 残上（拆）：交节日起至交节后首个甲/己日之前，仍用本节气上元
       （超神所致必不满5天，故曰"拆"）；
@@ -159,11 +213,6 @@ def get_yuan(year: int, month: int, day: int, jieqi_name: str,
 
     交节日本身即甲/己日（正授）时残上为空，上中下各5天依次；
     下元未用尽而次节气已至者，以节气为准（下元截断），无补上。
-
-    2026-12-19 审计 F7 修复：旧实现为纯天数 (target−交节日)//5 % 3，
-    (a) 节气实际跨15~16天时 diff=15/16 → 3%3=0 折回上元；
-    (b) 无视甲/己符头界限，退化为茅山式纯天数计数，与《神奇之门》
-        及本仓库 references/chaoshen-jieqi.md 的拆补法定义不符。
 
     :param jieqi_date: 本节气交节日（如 LunarData.prev_jieqi_date）；省略则经 provider 推导
     :param next_jieqi_date: 次节气交节日（如 LunarData.next_jieqi_date）；用于越界防护

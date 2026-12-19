@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-拆补法真算法（残上→中→下→补上）+ 三奇入墓/六仪击刑断语测试
-（2026-12-19 审计 F7/F8）
+拆补法（符头地支定元）+ 三奇入墓/六仪击刑断语测试
+（2026-12-19 真实案例复核定案；此前版本为审计 F7/F8 的残上→补上顺序法）
 
 据源：
-- 拆补法：《神奇之门》（张代祥）——三元排在一个节气内，节气交刻为绝对
-  边界（不置闰），但三元界限仍循甲/己符头日：交节后上元不满5天曰「拆」
-  （残上），符头日起中元、下元，下元用尽后至次节气前的余日「补」回上元
-  （补上）。交节日即甲/己日（正授）时残上为空，上中下各5天依次。
+- 拆补法（现行口径）：取 ≤ 当日的最近甲/己符头，以符头地支定元——
+  子午卯酉上元、寅申巳亥中元、辰戌丑未下元；不置闰、不判超神接气。
+  2026-12-19 用 4 个公开排盘站 7 案例复测（Q2–Q8），本口径 7/7 一致；
+  旧「残上→中→下→补上」顺序法仅 3/7（Q4–Q7 定局错误），已存档为
+  sanzhi.jieqi.get_yuan_canshang_variant（其源引《神奇之门》作者署名
+  经核验有误，该书作者为张志春，顺序口径是否出自该书待核）。
 - 三奇入墓（通行口径）：乙→坤二（木墓于未）、丙→乾六（火墓于戌）、
   丁→艮八（火墓于丑），据《烟波钓叟歌句解》王璋注、《古今图书集成》。
   变体（丙丁同墓乾六 / 乙墓乾六）并存，见 references/sanqi-liuyi.md。
@@ -38,7 +40,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
 from qimen import QimenChart, SANQI_RUMU, LIUYI_JIXING
-from sanzhi import get_yuan
+from sanzhi import get_yuan, find_fu_tou, YUAN_BY_FUTOU_ZHI
+from sanzhi.jieqi import get_yuan_canshang_variant
 from sanzhi.lunar import DefaultLunarProvider
 from qimen_zhiyun import _day_gz
 
@@ -46,20 +49,31 @@ PROVIDER = DefaultLunarProvider()
 
 
 # ============================================================
-# 拆补法：手算锚点（2026 年实际交节日期，日干经独立 oracle 核定）
+# 拆补法（符头地支定元）：手算锚点 + 独立 oracle 属性测试
 # ============================================================
 
+def test_chaibu_futou_dizhi_yuan_table():
+    """符头地支定元表：子午卯酉上、寅申巳亥中、辰戌丑未下，十二支齐备。"""
+    assert len(YUAN_BY_FUTOU_ZHI) == 12
+    for zhi in "子午卯酉":
+        assert YUAN_BY_FUTOU_ZHI[zhi] == 0
+    for zhi in "寅申巳亥":
+        assert YUAN_BY_FUTOU_ZHI[zhi] == 1
+    for zhi in "辰戌丑未":
+        assert YUAN_BY_FUTOU_ZHI[zhi] == 2
+
+
 def test_chaibu_zhengshou_xiaohan():
-    """正授锚点：小寒 2026-01-05 交节，交节日即日干为己（甲/己符头）。
-    残上为空 → 符头日起上元5天、中元5天、下元5天，无补上
-    （大寒 2026-01-20 交节，区间恰15天）。
-    手算：上元 01-05~01-09，中元 01-10~01-14，下元 01-15~01-19。"""
-    D, Dn = date(2026, 1, 5), date(2026, 1, 20)
+    """正授锚点：小寒 2026-01-05 交节，交节日即日干为己（符头己卯）。
+    符头地支卯→上元，管 01-05~01-09；01-10 甲申（申→中元）、
+    01-15 己丑（丑→下元）。此段恰与旧「正授」锚点上→中→下同，
+    新口径下同样成立（大寒 2026-01-20 交节）。"""
+    D = date(2026, 1, 5)
     assert _day_gz(D)[0] == "己"  # oracle 前提核定
+    assert _day_gz(D)[1] == "卯"  # 符头己卯 → 卯 → 上元
     d = D
-    while d < Dn:
-        got = get_yuan(d.year, d.month, d.day, "小寒", PROVIDER,
-                       jieqi_date=D, next_jieqi_date=Dn)
+    while d < date(2026, 1, 20):
+        got = get_yuan(d.year, d.month, d.day, PROVIDER)
         expect = 0 if d < D + timedelta(days=5) else \
                  1 if d < D + timedelta(days=10) else 2
         assert got == expect, f"{d} 应属{['上','中','下'][expect]}元，实际{got}"
@@ -67,45 +81,33 @@ def test_chaibu_zhengshou_xiaohan():
 
 
 def test_chaibu_canshang_bushang_guyu():
-    """残上+补上锚点：谷雨 2026-05-21 交节（日干乙，非符头），跨16天。
-    手算（F1=首个甲/己日=05-25 己）：
-      残上 05-21~05-24（4天，上元）→ 中元 05-25~05-29 →
-      下元 05-30~06-03 → 补上 06-04~06-05（2天，回上元；芒种 06-05 交节）。"""
-    D, Dn = date(2026, 5, 21), date(2026, 6, 5)
+    """谷雨锚点（新旧口径在此段恰好一致，保留作交叉验证）：
+    谷雨 2026-05-21 交节（日干乙，非符头），管理符头为 05-20 甲午（午→上元）。
+    符头地支：05-20 甲午(上)→05-25 己亥(亥→中)→05-30 甲辰(辰→下)→
+    06-04 己酉(酉→上)。旧「残上→中→下→补上」在此段给出相同序列
+    （残上05-21~24=上、中05-25~29、下05-30~06-03、补上06-04~05=上）。"""
+    D = date(2026, 5, 21)
     assert _day_gz(D)[0] == "乙"
-    F1 = date(2026, 5, 25)
-    assert _day_gz(F1)[0] == "己"
-    d = D
-    while d < Dn:
-        got = get_yuan(d.year, d.month, d.day, "谷雨", PROVIDER,
-                       jieqi_date=D, next_jieqi_date=Dn)
-        if d < F1:
-            expect = 0
-        elif d < F1 + timedelta(days=5):
-            expect = 1
-        elif d < F1 + timedelta(days=10):
-            expect = 2
-        else:
-            expect = 0  # 补上
-        assert got == expect, f"{d} 应属{['上','中','下'][expect]}元，实际{got}"
-        d += timedelta(days=1)
-
-
-def test_chaibu_old_bug_diff15_regression():
-    """旧实现回归（审计 F7a）：纯天数 (target−交节日)//5 % 3 在 diff=14/15 时
-    把补上日错判为下元/上元折回。谷雨 06-04 = D+14（补上）：
-    旧 → 14//5%3 = 2（下元，错）；新 → 0（补上上元，对）。"""
-    got = get_yuan(2026, 6, 4, "谷雨", PROVIDER,
-                   jieqi_date=date(2026, 5, 21), next_jieqi_date=date(2026, 6, 5))
-    assert got == 0, f"谷雨补上日 06-04 应为上元，实际{got}（旧bug: //5%3 折回）"
+    segments = [
+        (date(2026, 5, 20), 0),   # 甲午 符头（管 05-20~05-24）
+        (date(2026, 5, 25), 1),   # 己亥 符头
+        (date(2026, 5, 30), 2),   # 甲辰 符头
+        (date(2026, 6, 4), 0),    # 己酉 符头
+    ]
+    for i, (ft_start, expect) in enumerate(segments):
+        ft_end = segments[i + 1][0] if i + 1 < len(segments) else ft_start + timedelta(days=5)
+        d = ft_start
+        while d < ft_end:
+            if d >= D:  # 仅核验交节之后
+                got = get_yuan(d.year, d.month, d.day, PROVIDER)
+                assert got == expect, f"{d} 应属{['上','中','下'][expect]}元，实际{got}"
+            d += timedelta(days=1)
 
 
 def test_chaibu_property_2026_all_jieqi():
-    """属性测试：2026 年全部节气，逐日核验「残上→中→下→补上」结构。
-    期望值由独立复算产生（日干 oracle = qimen_zhiyun._day_gz，
-    与 provider.getDayGan 已交叉验证 365/365 一致），不依赖引擎实现。"""
-    # 收集节气交节日：含上一年末（覆盖 2026-01-01 起点的节气）与 2026 全年。
-    # 节气表按键存名会撞跨年同名（如两个冬至），故用 (日期,名) 列表排序。
+    """属性测试：2026 年全部节气，逐日核验「符头地支定元」。
+    期望值由独立复算产生（日干支 oracle = qimen_zhiyun._day_gz，
+    与 provider 接口已交叉验证 365/365 一致），不依赖引擎实现。"""
     items = []
     probe = PROVIDER.get_solar(2026, 6, 1, 12).getLunar()
     table = probe.getJieQiTable()
@@ -124,42 +126,99 @@ def test_chaibu_property_2026_all_jieqi():
         start = max(D, year_start)
         if start >= Dn:
             continue
-        # 独立复算 F1 与各段
-        F1 = D
-        while _day_gz(F1)[0] not in ("甲", "己"):
-            F1 += timedelta(days=1)
-        k = (F1 - D).days
-        assert 0 <= k <= 4
         d = start
         while d < min(Dn, year_end + timedelta(days=1)):
-            got = get_yuan(d.year, d.month, d.day, name, PROVIDER,
-                           jieqi_date=D, next_jieqi_date=Dn)
-            if d < F1:
-                expect = 0                       # 残上
-            elif k == 0:
-                e = (d - F1).days
-                expect = e // 5 if e < 15 else 0  # 正授：上中下→补上
-            else:
-                e = (d - F1).days
-                expect = 1 if e < 5 else 2 if e < 10 else 0  # 中→下→补上
+            got = get_yuan(d.year, d.month, d.day, PROVIDER)
+            # 独立复算：管理符头 = ≤d 的最近甲/己日，按其地支定元
+            ft = d
+            while _day_gz(ft)[0] not in "甲己":
+                ft -= timedelta(days=1)
+            expect = YUAN_BY_FUTOU_ZHI[_day_gz(ft)[1]]
             assert got == expect, \
-                f"{name} {d}（D={D},F1={F1},残上{k}天）应属{['上','中','下'][expect]}元，实际{got}"
+                f"{name} {d}（符头{_day_gz(ft)}）应属{['上','中','下'][expect]}元，实际{got}"
             checked_days += 1
             d += timedelta(days=1)
     assert checked_days == 365, f"应覆盖2026全年365天，实际{checked_days}"
 
 
 def test_chaibu_requires_consistent_jieqi():
-    """查询日早于交节日 → 调用方节气与日期不一致，显式报错而非静默错判。"""
+    """查询日早于交节日 → 调用方节气与日期不一致，显式报错而非静默错判。
+    （此防护属残上/补上顺序变体 get_yuan_canshang_variant；
+    现行符头定元法不依赖节气日期，无此约束。）"""
     with pytest.raises(ValueError):
-        get_yuan(2026, 1, 4, "小寒", PROVIDER,
-                 jieqi_date=date(2026, 1, 5), next_jieqi_date=date(2026, 1, 20))
+        get_yuan_canshang_variant(2026, 1, 4, "小寒", PROVIDER,
+                                  jieqi_date=date(2026, 1, 5), next_jieqi_date=date(2026, 1, 20))
+
+
+# ============================================================
+# 残上/补上顺序变体（存档口径）：回归与结构测试
+# ============================================================
+
+def test_canshang_variant_old_bug_diff15_regression():
+    """变体旧实现回归（审计 F7a）：纯天数 (target−交节日)//5 % 3 在
+    diff=14/15 时把补上日错判为下元/上元折回。谷雨 06-04 = D+14（补上）：
+    旧 → 14//5%3 = 2（下元，错）；顺序法正确实现 → 0（补上上元）。"""
+    got = get_yuan_canshang_variant(2026, 6, 4, "谷雨", PROVIDER,
+                                    jieqi_date=date(2026, 5, 21), next_jieqi_date=date(2026, 6, 5))
+    assert got == 0, f"谷雨补上日 06-04 应为上元，实际{got}（旧bug: //5%3 折回）"
+
+
+def test_canshang_variant_guyu_structure():
+    """变体结构锚点：谷雨 2026-05-21~06-04 残上→中→下→补上序列
+    （F1=05-25 己）：残上05-21~24=上、中05-25~29、下05-30~06-03、补上06-04=上。
+    注意：此段与现行符头定元法结果一致（见 test_chaibu_canshang_bushang_guyu），
+    两口径的分歧在其他符头地支段（如 2026-12-19 甲子符头段）。"""
+    D, Dn = date(2026, 5, 21), date(2026, 6, 5)
+    F1 = date(2026, 5, 25)
+    d = D
+    while d < Dn:
+        got = get_yuan_canshang_variant(d.year, d.month, d.day, "谷雨", PROVIDER,
+                                        jieqi_date=D, next_jieqi_date=Dn)
+        if d < F1:
+            expect = 0
+        elif d < F1 + timedelta(days=5):
+            expect = 1
+        elif d < F1 + timedelta(days=10):
+            expect = 2
+        else:
+            expect = 0  # 补上
+        assert got == expect, f"{d} 应属{['上','中','下'][expect]}元，实际{got}"
+        d += timedelta(days=1)
+
+
+# ============================================================
+# 真实案例端到端回归（2026-12-19 复测：公开排盘 4 站 7 案例）
+# ============================================================
+
+PUBLIC_CHAIBU_CASES = [
+    # (编号, 年, 月, 日, 时, 期望节气, 期望元, 期望局数, 阳遁?)
+    ("Q2", 1995, 6, 11, 10, "芒种", "中元", 3, True),
+    ("Q3", 2001, 4, 10, 16, "清明", "中元", 1, True),
+    ("Q4", 2002, 4, 6, 20, "清明", "下元", 7, True),    # 符头甲辰；旧口径错得阳1中元
+    ("Q5", 1995, 8, 13, 20, "立秋", "下元", 8, False),   # 符头甲戌；旧口径错得阴5中元
+    ("Q6", 2026, 12, 19, 15, "大雪", "上元", 4, False),  # 符头甲子；旧口径错得阴1下元
+    ("Q7", 2001, 10, 22, 12, "寒露", "中元", 9, False),  # 符头甲寅；旧口径错得阴3下元
+    ("Q8", 2001, 3, 3, 14, "雨水", "上元", 9, True),
+]
+
+
+@pytest.mark.parametrize("cid,y,m,d,H,jq,yuan,ju,yang", PUBLIC_CHAIBU_CASES)
+def test_chaibu_public_cases(cid, y, m, d, H, jq, yuan, ju, yang):
+    """公开排盘案例端到端：节气+符头地支定元 → 局数/阴阳遁 全部吻合。
+    来源见 audit-reports/web-case-validation-2026-12-19.md。"""
+    c = QimenChart(y, m, d, H, dunjia_method="chaibu")
+    assert c.current_jieqi == jq, f"{cid} 节气应{jq}，实{c.current_jieqi}"
+    assert c.yuan == yuan, f"{cid} 元应{yuan}，实{c.yuan}"
+    assert c.ju_number == ju, f"{cid} 局数应{ju}，实{c.ju_number}"
+    assert c.is_yang_dun == yang, f"{cid} 阴阳遁应{'阳' if yang else '阴'}"
+    assert c.yuan_method == "拆补法" and c.zhi_run is False
 
 
 def test_chaibu_chart_end_to_end():
-    """端到端：拆补法定局的盘应使用残上/补上结构。
-    2026-06-21 12时：芒种交节时刻在12时后（provider prev=芒种），
-    芒种 D=06-05（庚）、F1=06-09，06-21 = F1+12 → 补上（上元）→ 阳遁6局。"""
+    """端到端：拆补法（符头地支定元）定局的盘。
+    2026-06-21 12时：芒种交节时刻在12时后（provider prev=芒种）；
+    管理符头=≤当日的最近甲/己日=06-19 甲子 → 子 → 上元 → 芒种上元阳遁6局。
+    （此段旧「残上/补上」口径亦得上元，两口径在此巧合一致。）"""
     c = QimenChart(2026, 6, 21, 12, dunjia_method="chaibu")
     assert c.current_jieqi == "芒种"
     assert c.yuan == "上元" and c.yuan_idx == 0
