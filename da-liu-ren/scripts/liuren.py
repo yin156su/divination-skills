@@ -313,7 +313,7 @@ class LiuRenCalculator:
     2. 定月将——据《六壬大全》首传法，以中气定太阳过宫
     3. 排地盘/天盘——月将加时支
     4. 排四课——干上、支上、日支上、日干上
-    5. 九宗门判定链定三传——伏吟→贼克/比用/涉害→返吟→八专→别责→遥克→昴星
+    5. 九宗门判定链定三传——伏吟→返吟→八专→(无克:遥克→别责→昴星; 有克:贼克/比用/涉害)
     6. 排天将——贵人顺逆布十二宫
     7. 查神煞——驿马、桃花、文昌、华盖、劫煞、灾煞、岁破、天乙贵人
     """
@@ -398,9 +398,13 @@ class LiuRenCalculator:
 
     # ---- 九宗门 + 三传（按判定链）----
     def _make_san_chuan(self):
-        """九宗门判定链：伏吟→贼克/比用/涉害→返吟→八专→别责→遙克→昴星
-        
-        据《六壬大全》卷一、《毕法赋》判定次序
+        """九宗门判定链（2026-12-19 重排）：
+        伏吟→返吟→八专→（无克：遥克→别责→昴星；有克：贼克/比用/涉害）
+
+        据《六壬大全》卷一、《毕法赋》判定次序。
+        遥克先于别责：《六壬大全》"无遥无克别责例"——别责仅于无遥克时适用；
+        课程退化与遥克可并存，旧版别责先判致遥克课被截（审计 L4/Z6 根因：
+        L4 己酉日、Z6 癸卯日四课去重=3 且有遥克，应取遥克而误入别责）。
         """
         yj = self.yue_jiang
         sz = self.shi_zhi
@@ -425,26 +429,31 @@ class LiuRenCalculator:
             self._ba_zhuan()
             return
         
-        # 4. 别责：四课去重后只剩三课，且无克，且非八专
-        if self._is_bieze():
-            dlog("判定: 别责 (四课去重=3 且 无克 且 非八专)")
-            self._bie_ze()
-            return
-        
-        # 5. 贼克/比用/涉害（核心判定链）
-        if self._find_zei_ke():
+        zeike = self._find_zei_ke()
+        if zeike:
+            # 有克：贼克/比用/涉害核心链
             dlog("判定: 进入贼克/比用/涉害核心链")
             self._zei_ke_bi_yu_she_hai()
             return
         
-        # 6. 遥克：四课齐备无克，不落上述各门
-        dlog("判定: 进入遥克/昴星末端链")
-        self._yao_ke()
+        # 无克分支：遥克先于别责（《六壬大全》"无遥无克别责例"）
+        # 4. 遥克：四课无克而有遥克（课程退化不排斥遥克）
+        yao = self._yao_ke_candidates()
+        if yao:
+            dlog("判定: 遥克 (四课无克而有遥克)")
+            self.jiu_zong_men = "遥克法"
+            self._resolve_zei_ke([yao])
+            return
         
-        # 7. 昴星：判定链末端，恒有解
-        if not hasattr(self, 'jiu_zong_men'):
-            dlog("判定: 昴星 (判定链末端)")
-            self._mao_xing()
+        # 5. 别责：四课去重后只剩三课，且无克，且无遥克，且非八专
+        if self._is_bieze():
+            dlog("判定: 别责 (四课去重=3 且 无克 且 无遥克 且 非八专)")
+            self._bie_ze()
+            return
+        
+        # 6. 昴星：判定链末端，恒有解（无克、无遥克、非别责）
+        dlog("判定: 昴星 (判定链末端)")
+        self._mao_xing()
 
     # --- 1. 伏吟 ---
     def _fu_yin(self):
@@ -726,16 +735,20 @@ class LiuRenCalculator:
         return [best[0]]
 
     # --- 6. 遥克 ---
-    def _yao_ke(self):
-        """遥克法：蒿矢（上神遥克日干）优先于弹射（日干遥克上神）
+    def _yao_ke_candidates(self):
+        """遥克候选选择：蒿矢（上神遥克日干）优先于弹射（日干遥克上神）
 
         口诀："先取神遥来克日，无神克与日相交。"
               "复有两神来克日，或有日去克两神，当择与日干比者用，
                阳日用阳、阴用阴。"
         多候选时：先取与日干阴阳相同者（比用）；仍不止一个或无一比，
         则回涉害决之（与 references/jiu-zong-men.md 一致）。
+
+        返回选定候选 dict（含 type=蒿矢/弹射）；无遥克可取返回 None。
+        无副作用（不设课体/三传、不落昴星），由调用方决定后续处理
+        （2026-12-19 拆分：判定链须在别责之前先探遥克，命中才用，
+        未命中须回退别责而非直落昴星）。
         """
-        self.jiu_zong_men = "遥克法"
         gan_yy = STEM_TO_IDX[self.ri_gan] % 2      # 0=阳 1=阴
 
         def cands_of(up_ke: bool):
@@ -768,11 +781,17 @@ class LiuRenCalculator:
         for up in (True, False):                   # 1. 蒿矢  2. 弹射
             hit = pick(cands_of(up))
             if hit:
-                self._resolve_zei_ke([hit])
-                return
+                return hit
+        return None
 
-        # 3. 还取不出 -> 昴星
-        self._mao_xing()
+    def _yao_ke(self):
+        """遥克法应用（设课体与三传）；无遥克可取时回落昴星。"""
+        cand = self._yao_ke_candidates()
+        if cand is None:
+            self._mao_xing()
+            return
+        self.jiu_zong_men = "遥克法"
+        self._resolve_zei_ke([cand])
 
     # --- 7. 昴星 ---
     def _mao_xing(self):

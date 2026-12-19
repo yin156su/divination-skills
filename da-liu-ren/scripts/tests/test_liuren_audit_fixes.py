@@ -217,3 +217,42 @@ def test_fu_yin_mao_zi_mo_chong():
         assert c.ri_gan + c.ri_zhi == day and c.jiu_zong_men == "伏吟法"
         assert c.san_chuan == {"chu": "卯", "zhong": "子", "mo": "午"}, \
             f"{day} 伏吟应卯子午，实际 {c.san_chuan}"
+
+
+# ============================================================
+# 2026-12-19 后续修复：遥克先于别责（《六壬大全》"无遥无克别责例"）
+# 公开案例：L4 蔡光德课、Z6 正心道人（见 audit-reports/web-case-validation）
+# ============================================================
+
+def test_yao_ke_before_bie_ze_degenerate():
+    """[遥克/别责顺序] 课程退化（四课去重=3）且无内克、有遥克 → 遥克，非别责。
+    旧版别责先判，遥克课被截（审计 L4/Z6 根因）。
+    L4：2001-06-15 20时 己酉日，遥克 卯/丑/亥；Z6：2014-06-01 12时 癸卯日，遥克 未/酉/亥。"""
+    cases = [
+        ((2001, 6, 15, 20), "己酉", ("卯", "丑", "亥")),
+        ((2014, 6, 1, 12), "癸卯", ("未", "酉", "亥")),
+    ]
+    for args, day, sc in cases:
+        c = LiuRenCalculator(*args)
+        assert c.ri_gan + c.ri_zhi == day
+        assert len({(k["di"], k["shang"]) for k in c.si_ke}) == 3, \
+            f"{day} 前提：课程应退化（去重=3）"
+        assert c.jiu_zong_men == "遥克法", f"{day} 应遥克法，实际 {c.jiu_zong_men}"
+        assert (c.san_chuan["chu"], c.san_chuan["zhong"], c.san_chuan["mo"]) == sc, \
+            f"{day} 遥克三传应 {'/'.join(sc)}，实际 {c.san_chuan}"
+
+
+def test_bie_ze_without_yao_ke_still_bie_ze():
+    """[遥克/别责顺序] 课程退化且无内克、**无遥克** → 仍别责（顺序调整不误伤）。
+    L1 戊午日 寅/午/午；L6 丙辰日 亥/午/午；L7 辛酉日 丑/酉/酉。"""
+    cases = [
+        ((2000, 1, 1, 0), "戊午", ("寅", "午", "午")),
+        ((2024, 8, 20, 10), "丙辰", ("亥", "午", "午")),
+        ((2024, 2, 27, 0), "辛酉", ("丑", "酉", "酉")),
+    ]
+    for args, day, sc in cases:
+        c = LiuRenCalculator(*args)
+        assert c.ri_gan + c.ri_zhi == day
+        assert c.jiu_zong_men == "别责法", f"{day} 应别责法，实际 {c.jiu_zong_men}"
+        assert (c.san_chuan["chu"], c.san_chuan["zhong"], c.san_chuan["mo"]) == sc, \
+            f"{day} 别责三传应 {'/'.join(sc)}，实际 {c.san_chuan}"
