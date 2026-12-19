@@ -152,3 +152,68 @@ def run_all():
 
 if __name__ == "__main__":
     run_all()
+
+# ============================================================
+# 2026-12-19 后续修复：首课按日干判克（F13 根因）/ 乙日伏吟 / 杜传取冲
+# 据源：《六壬大全》卷一、卷七课经，《六壬粹言》，《大六壬探原》伏吟门
+# ============================================================
+
+def test_first_course_ke_uses_day_stem():
+    """[F13根因] 第一课克关系按日干五行（非寄宫支）：乙丑日返吟
+    一课戌加乙，乙木克戌土为下贼上 → 回落贼克，三传戌辰戌
+    （《六壬粹言》「乙丑日三传戌辰戌」；旧版寄宫辰土与戌比和漏克 → 误入井栏亥未戌）。"""
+    c = LiuRenCalculator(2026, 2, 20, 10)   # 乙丑日 亥将 巳时 返吟
+    assert c.ri_gan + c.ri_zhi == "乙丑" and c.yue_jiang == "亥" and c.shi_zhi == "巳"
+    assert c.jiu_zong_men.startswith("返吟法"), f"应返吟有克，实际 {c.jiu_zong_men}"
+    assert c.san_chuan == {"chu": "戌", "zhong": "辰", "mo": "戌"}, c.san_chuan
+
+
+def test_fan_yin_gui_chou_has_ke():
+    """[F13] 癸丑日返吟：一课未土克癸水（上克下）→ 三传未丑未（旧版误井栏亥未未）。"""
+    c = LiuRenCalculator(2026, 2, 8, 12)    # 癸丑日 子将 午时 返吟
+    assert c.ri_gan + c.ri_zhi == "癸丑" and c.yue_jiang == "子" and c.shi_zhi == "午"
+    assert c.jiu_zong_men.startswith("返吟法"), c.jiu_zong_men
+    assert c.san_chuan == {"chu": "未", "zhong": "丑", "mo": "未"}, c.san_chuan
+
+
+def test_fan_yin_wu_ke_only_liu_day():
+    """[F13] 返吟无克井栏射：丁未日（寅?不，子将午时）取驿马巳、中支上丑、末干上丑。
+    丁未虽干支同宫，仍先归井栏射（不入八专）。"""
+    c = LiuRenCalculator(2026, 2, 2, 12)    # 丁未日 子将 午时 返吟
+    assert c.ri_gan + c.ri_zhi == "丁未" and c.yue_jiang == "子" and c.shi_zhi == "午"
+    assert c.jiu_zong_men == "返吟法", c.jiu_zong_men
+    assert c.san_chuan == {"chu": "巳", "zhong": "丑", "mo": "丑"}, c.san_chuan
+
+
+def test_fu_yin_yi_day_you_ke():
+    """[F4续] 乙日伏吟有克取克：乙寄辰，乙木克辰土 → 初辰（自刑），
+    中取支上神，末依刑/冲。《六壬大全》例：乙亥辰亥巳、乙酉辰酉卯、乙丑辰丑戌。"""
+    cases = [
+        ((2026, 1, 1, 2), "乙亥", {"chu": "辰", "zhong": "亥", "mo": "巳"}),
+        ((2026, 1, 11, 2), "乙酉", {"chu": "辰", "zhong": "酉", "mo": "卯"}),
+        ((2026, 2, 20, 22), "乙丑", {"chu": "辰", "zhong": "丑", "mo": "戌"}),
+    ]
+    for args, day, expect in cases:
+        c = LiuRenCalculator(*args)
+        assert c.ri_gan + c.ri_zhi == day and c.jiu_zong_men == "伏吟法"
+        assert c.san_chuan == expect, f"{day} 伏吟应 {expect}，实际 {c.san_chuan}"
+
+
+def test_fu_yin_zhong_self_xing_take_chong():
+    """[F15] 伏吟中传自刑→末传取冲：壬辰日伏吟 亥(初自刑)→辰(支上，又自刑)→戌(冲)
+    （《六壬大全》「壬辰日三传亥辰戌」）。"""
+    c = LiuRenCalculator(2026, 1, 18, 2)    # 壬辰日 丑将 丑时 伏吟
+    assert c.ri_gan + c.ri_zhi == "壬辰" and c.jiu_zong_men == "伏吟法"
+    assert c.san_chuan == {"chu": "亥", "zhong": "辰", "mo": "戌"}, c.san_chuan
+
+
+def test_fu_yin_mao_zi_mo_chong():
+    """[F15] 丁/己/辛卯日伏吟：初卯、中子、末午（子卯互刑不复再传，取子冲午）。
+    《大六壬探原》「丁己辛三卯日，初传卯、中传子、末传午」。"""
+    for args, day in [((2026, 2, 22, 22), "丁卯"),
+                      ((2026, 1, 5, 2), "己卯"),
+                      ((2026, 1, 17, 2), "辛卯")]:
+        c = LiuRenCalculator(*args)
+        assert c.ri_gan + c.ri_zhi == day and c.jiu_zong_men == "伏吟法"
+        assert c.san_chuan == {"chu": "卯", "zhong": "子", "mo": "午"}, \
+            f"{day} 伏吟应卯子午，实际 {c.san_chuan}"

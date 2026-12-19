@@ -448,35 +448,53 @@ class LiuRenCalculator:
 
     # --- 1. 伏吟 ---
     def _fu_yin(self):
+        """伏吟法取三传（据《六壬大全》课经、《大六壬探原》伏吟门）
+
+        - 有克取克，唯乙、癸二干（《心印赋》注「有克者取克，不过癸乙二干而已」）：
+          癸寄丑，丑土克癸水 → 初丑，中戌(丑刑)，末未(戌刑)；
+          乙寄辰，乙木克辰土（下贼上）→ 初辰，中取支上神，末再依刑/冲。
+        - 无克：刚日取干上神（自任），柔日取支上神（自信）。
+        - 迤逦取刑：初刑中、中刑末；初传自刑(辰午酉亥)则中传改取
+          对方上神（阳日取支上、阴日取干上），称杜传。
+        - 中传复自刑者，末传取中传之冲（不以刑）。
+        - 子卯互刑（初卯中卯刑子/或初子中卯）不复再传，末传亦取中传之冲
+          （《探原》「丁己辛三卯日，初传卯、中传子、末传午」；
+           《大全》订讹「次传非自刑，以刑为末传」之特例）。
+        """
         self.jiu_zong_men = "伏吟法"
-        # 癸日伏吟「有克取克」（2026-12-18 审计 F4）：
-        # 癸寄丑，伏吟盘寄宫上神即丑；丑土克癸水，「有克」→ 取克者为用：
-        # 初传丑、中=丑刑=戌、末=戌刑=未。
-        # 据：心印赋注「有克者取克，不过癸乙二干而已」；
-        # 《大全课经集订讹》「此六癸日初传丑，中传戌，末传未是也」。
-        # 乙日特例（仅乙酉日有克，酉金克乙木）文献未充分核实，暂不实现 [C]。
+        yang = self.ri_gan in "甲丙戊庚壬"
+
+        def mo_of(c1, c2):
+            """末传：中传自刑或刑回初传(子卯互刑)则取冲，否则取刑"""
+            if c2 in "辰午酉亥" or XING.get(c2, c2) == c1:
+                return LIU_CHONG.get(c2, c2)
+            return XING.get(c2, c2)
+
         if self.ri_gan == "癸":
             c1 = "丑"
-            c2 = XING.get(c1, c1)
-            c3 = XING.get(c2, c2)
+            c2 = XING.get(c1, c1)                  # 戌
+            c3 = mo_of(c1, c2)                     # 未
             self.san_chuan = {"chu": c1, "zhong": c2, "mo": c3}
             return
-        yang = self.ri_gan in "甲丙戊庚壬"
+        if self.ri_gan == "乙":
+            # 乙寄辰，辰土受乙木下贼上 → 取克为用，初传辰（自刑）→
+            # 中传取支上神（"用日则终投于辰"），末依刑/冲（据“乙亥辰亥巳”
+            # “乙酉辰酉卯”“乙丑辰丑戌”等《六壬大全》例）
+            c1 = "辰"
+            c2 = self.si_ke[2]["shang"]
+            c3 = mo_of(c1, c2)
+            self.san_chuan = {"chu": c1, "zhong": c2, "mo": c3}
+            return
         if yang:
             c1 = self.si_ke[0]["shang"]
         else:
             c1 = self.si_ke[2]["shang"]
-        # 中传：初传之刑
-        c2 = XING.get(c1, c1)
-        # 末传：中传之刑
-        c3 = XING.get(c2, c2)
-        # 自刑特殊处理
         if c1 in "辰午酉亥":
-            if self.ri_gan in "甲丙戊庚壬":
-                c2 = self.si_ke[2]["shang"]  # 阳日取支上神
-            else:
-                c2 = self.si_ke[0]["shang"]  # 阴日取干上神
-            c3 = XING.get(c2, c2)
+            # 初传自刑：中传改取对方上神（阳日取支上、阴日取干上）
+            c2 = self.si_ke[2]["shang"] if yang else self.si_ke[0]["shang"]
+        else:
+            c2 = XING.get(c1, c1)
+        c3 = mo_of(c1, c2)
         self.san_chuan = {"chu": c1, "zhong": c2, "mo": c3}
 
     # --- 2. 返吟 ---
@@ -594,15 +612,14 @@ class LiuRenCalculator:
             self.jiu_zong_men = "比用法"
             self._resolve_zei_ke(bi)
             return
-        elif len(bi) > 1:
-            self.jiu_zong_men = "涉害法"
-            candidates = self._she_hai(bi)
-            self._resolve_zei_ke(candidates)
-            return
         else:
-            # 比用无人，回贼克
-            self.jiu_zong_men = "贼克法"
-            self._resolve_zei_ke(candidates)
+            # 俱比（>1）或俱不比（0）均以涉害取用（《六壬大全》比用法：
+            # "如俱比俱不比，则以涉害法取用"）。旧版在俱不比(len(bi)==0)时
+            # 直接取候选首课，绕过了涉害；2026-12-19 修正（与首课日干五行
+            # 判定修正一并暴露，见 _find_zei_ke）。
+            self.jiu_zong_men = "涉害法"
+            chosen = self._she_hai(bi if bi else candidates)
+            self._resolve_zei_ke(chosen)
             return
 
     def _find_zei_ke(self) -> list:
@@ -613,7 +630,13 @@ class LiuRenCalculator:
         result = []
         for i, ke in enumerate(self.si_ke):
             e_s = ELEMENT_MAP.get(ke["shang"], "")  # 上神五行
-            e_d = ELEMENT_MAP.get(ke["di"], "")      # 下神五行
+            # 第一课下神为日干本身（ke["di"] 存的是日干寄宫支，仅用于定位），
+            # 克关系须按日干五行判：如乙丑日返吟一课戌加乙，乙木克戌土为
+            # 下贼上（《六壬大全》「乙丑、乙未日三传辰戌辰」）；旧版误取寄宫
+            # 辰土与戌土比和而判无克，使乙/丁/戊/辛/癸日首课克被漏判，
+            # 进而把乙丑/乙未/癸丑/癸未等有克返吟误入井栏射（审计 F13 根因）。
+            e_d = (ELEMENT_MAP.get(self.ri_gan, "") if i == 0
+                   else ELEMENT_MAP.get(ke["di"], ""))      # 下神五行
             rel_down = get_relation(e_d, e_s)  # 下神对上神的关系
             rel_up = get_relation(e_s, e_d)    # 上神对下神的关系
             if rel_down == "克":      # 下贼上：下神克上神

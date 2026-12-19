@@ -36,13 +36,19 @@ def test_four_courses():
 
 
 def test_san_chuan_zeike():
-    """贼克起法：癸酉日申时 三传午→卯→子"""
+    """贼克/涉害起法：癸酉日申时 三传午→卯→子
+
+    四课：戌/癸（戌土克癸水，上克下）、未/戌、午/酉（午火克酉金，上克下）、卯/午。
+    两课上克下，日干癸阴而戌、午皆阳（俱不比）→《六壬大全》比用法
+    「俱比俱不比，以涉害取用」：午属四仲、戌属四季 → 取午，涉害法。
+    （2026-12-19：首课下神按日干五行判克后始现两候选，旧版漏判首课而
+    仅一候选，径标贼克法；三传原即午卯子，不变。）"""
     c = LiuRenCalculator(2026, 8, 27, 16)
-    assert c.jiu_zong_men == "贼克法", f"起法应贼克法，实际{c.jiu_zong_men}"
+    assert c.jiu_zong_men == "涉害法", f"起法应涉害法，实际{c.jiu_zong_men}"
     assert c.san_chuan["chu"] == "午", f"初传应午，实际{c.san_chuan['chu']}"
     assert c.san_chuan["zhong"] == "卯", f"中传应卯，实际{c.san_chuan['zhong']}"
     assert c.san_chuan["mo"] == "子", f"末传应子，实际{c.san_chuan['mo']}"
-    print("✅ 贼克起法三传正确")
+    print("✅ 贼克/涉害起法三传正确")
 
 
 def test_she_hai():
