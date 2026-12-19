@@ -5,7 +5,7 @@
 """
 
 from typing import Dict, List, Optional, Literal
-from datetime import date
+from datetime import date, timedelta
 from dataclasses import dataclass
 
 # ============================================================
@@ -135,21 +135,97 @@ def is_yang_dun(jieqi_name: str) -> bool:
     return jieqi_name in YANG_DUN_JIEQI
 
 
+def _day_gan(d: date, lunar_provider) -> str:
+    """日干（借 provider 历法接口取日干支首字；拆补法据此寻甲/己符头日）"""
+    l = lunar_provider.get_solar(d.year, d.month, d.day, 12).getLunar()
+    return l.getDayGan()
+
+
 def get_yuan(year: int, month: int, day: int, jieqi_name: str,
-             lunar_provider=None) -> int:
+             lunar_provider=None,
+             jieqi_date: Optional[date] = None,
+             next_jieqi_date: Optional[date] = None) -> int:
+    """拆补法三元（0=上元, 1=中元, 2=下元）
+
+    据《神奇之门》（张代祥）拆补法：三元排在一个节气内，节气交刻为
+    绝对边界（不置闰），但三元界限仍循甲/己符头日：
+
+    - 残上（拆）：交节日起至交节后首个甲/己日之前，仍用本节气上元
+      （超神所致必不满5天，故曰"拆"）；
+    - 中元：交节后首个甲/己日起5天；
+    - 下元：其后5天；
+    - 补上（补）：下元用尽后至次节气前的余日，补回本节气上元
+      （补"拆"所缺之日，故曰拆补）。
+
+    交节日本身即甲/己日（正授）时残上为空，上中下各5天依次；
+    下元未用尽而次节气已至者，以节气为准（下元截断），无补上。
+
+    2026-12-19 审计 F7 修复：旧实现为纯天数 (target−交节日)//5 % 3，
+    (a) 节气实际跨15~16天时 diff=15/16 → 3%3=0 折回上元；
+    (b) 无视甲/己符头界限，退化为茅山式纯天数计数，与《神奇之门》
+        及本仓库 references/chaoshen-jieqi.md 的拆补法定义不符。
+
+    :param jieqi_date: 本节气交节日（如 LunarData.prev_jieqi_date）；省略则经 provider 推导
+    :param next_jieqi_date: 次节气交节日（如 LunarData.next_jieqi_date）；用于越界防护
     """
-    三元：距节气天数 ÷ 5（0=上元, 1=中元, 2=下元）
-    每元5天，三元15天
-    """
-    jq_info = get_current_jieqi(year, month, day, 12, lunar_provider)
-    # 如果查询的节气与当前节气不同，需获取指定节气日期
-    if jq_info.name != jieqi_name:
-        # 简化：假设传入的是当前节气
-        pass
-    
+    if lunar_provider is None:
+        from .lunar import DefaultLunarProvider
+        lunar_provider = DefaultLunarProvider()
+
     target_date = date(year, month, day)
-    diff = (target_date - jq_info.solar_date).days
-    return max(0, diff // 5) % 3
+
+    # --- 解析本节气交节日 D ---
+    if jieqi_date is None:
+        jq_info = get_current_jieqi(year, month, day, 12, lunar_provider)
+        if jq_info.name == jieqi_name:
+            jieqi_date = jq_info.solar_date
+        else:
+            # 查询节气与查询时刻（12时）当前节气不一致：查节气表取交节日
+            table = lunar_provider.get_solar(year, month, day, 12).getLunar().getJieQiTable()
+            t = table.get(jieqi_name)
+            if t is None:
+                raise ValueError(f"找不到节气 {jieqi_name}（{year}年）的交节日期")
+            jieqi_date = date(t.getYear(), t.getMonth(), t.getDay())
+
+    if target_date < jieqi_date:
+        raise ValueError(
+            f"查询日 {target_date} 早于 {jieqi_name} 交节日 {jieqi_date}；"
+            f"拆补法仅在节气界内定义，请核对传入节气")
+
+    # --- 解析次节气交节日 D'（越界防护用；可缺省）---
+    if next_jieqi_date is None:
+        try:
+            next_jieqi_date = lunar_provider.get_lunar_data(year, month, day, 12).next_jieqi_date
+        except Exception:
+            next_jieqi_date = None
+
+    # --- 残上 → 中 → 下 → 补上 ---
+    # F1 = D 起首个甲/己日（符头）；甲/己每5天一见，至多走5步
+    f1 = jieqi_date
+    for _ in range(5):
+        if _day_gan(f1, lunar_provider) in ("甲", "己"):
+            break
+        f1 = f1 + timedelta(days=1)
+    else:
+        raise RuntimeError(f"拆补符头寻日异常：{jieqi_date} 起5日内未见甲/己日")
+
+    k = (f1 - jieqi_date).days                # 残上长度（0~4 天）
+    if target_date < f1:
+        return 0                              # 残上（拆）：上元
+    e = (target_date - f1).days               # 距符头日天数
+    if k == 0:
+        # 正授（交节日即符头）：符头日起上元，上→中→下依次各5天，余日补上
+        if e < 15:
+            return e // 5
+        return 0
+    # 残上情形：上元已被残上用去，符头日起中元→下元→补上
+    if e < 5:
+        return 1                              # 中元
+    if e < 10:
+        return 2                              # 下元
+    # 补上（补）：下元用尽后的余日回补上元。
+    # 若查询日已越过次节气（调用方节气过期），值与补上相同，保守返回上元。
+    return 0
 
 
 # ============================================================

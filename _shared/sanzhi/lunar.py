@@ -9,6 +9,23 @@ from datetime import date
 from abc import ABC, abstractmethod
 
 
+def _jieqi_solar_date(jq) -> Optional[date]:
+    """节气对象 → 交节公历日期。
+
+    兼容 lunar_python 两代接口：旧版 JieQi/SolarTerm 直接暴露 getYear/getMonth/
+    getDay；新版（本机所装）JieQi 仅有 getName()/getSolar()，日期须从 Solar 取。
+    2026-12-19 审计 F7 附带修复：旧逻辑只判 hasattr(getYear)，新版 JieQi 无此
+    方法 → prev_jieqi_date/next_jieqi_date 恒为 None（拆补法定位交节日失效）。
+    """
+    try:
+        if hasattr(jq, "getYear"):
+            return date(jq.getYear(), jq.getMonth(), jq.getDay())
+        s = jq.getSolar()
+        return date(s.getYear(), s.getMonth(), s.getDay())
+    except Exception:
+        return None
+
+
 @dataclass
 class LunarData:
     """农历数据统一容器"""
@@ -107,16 +124,14 @@ class DefaultLunarProvider(LunarProvider):
         if prev_jq and hasattr(prev_jq, "getName"):
             data.prev_jieqi_name = prev_jq.getName()
             data.prev_jieqi_type = "中" if "至" in data.prev_jieqi_name or "分" in data.prev_jieqi_name else "节"
-            if hasattr(prev_jq, "getYear"):
-                data.prev_jieqi_date = date(prev_jq.getYear(), prev_jq.getMonth(), prev_jq.getDay())
+            data.prev_jieqi_date = _jieqi_solar_date(prev_jq)
         
         # 后一节气
         next_jq = l.getNextJieQi()
         if next_jq and hasattr(next_jq, "getName"):
             data.next_jieqi_name = next_jq.getName()
             data.next_jieqi_type = "中" if "至" in data.next_jieqi_name or "分" in data.next_jieqi_name else "节"
-            if hasattr(next_jq, "getYear"):
-                data.next_jieqi_date = date(next_jq.getYear(), next_jq.getMonth(), next_jq.getDay())
+            data.next_jieqi_date = _jieqi_solar_date(next_jq)
         
         # 完整节气表
         table = l.getJieQiTable()

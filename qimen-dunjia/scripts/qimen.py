@@ -103,6 +103,34 @@ EIGHT_PALACE_POS = {p: i for i, p in enumerate(EIGHT_PALACE_ORDER)}
 DIRECTION_RING = [1, 8, 3, 4, 9, 2, 7, 6]
 DIR_POS = {p: i for i, p in enumerate(DIRECTION_RING)}
 
+# ---- 断语：三奇入墓 / 六仪击刑（2026-12-19 审计 F8）----
+# 均按【天盘干】落宫判定（"下临/加临"=天盘干加临其宫；据《烟波钓叟歌句解》
+# 葛洪注"六甲直符加所刑之地也"）。中五天盘干不参与八宫环（转盘寄坤二），
+# 且入墓/击刑目标宫均非中五，故中五宫自然不触发。
+#
+# 三奇入墓（通行口径）：乙→坤二（木墓于未）、丙→乾六（火墓于戌）、丁→艮八（火墓于丑）。
+# 据《烟波钓叟歌句解》王璋注、《古今图书集成·术数部汇考》。
+# 变体并存（文献有统计，非引擎采用口径）：阴阳同生同死派丙丁同墓于戌（乾六）、
+# 阳死阴生派乙墓于戌（乾六）——详见 references/sanqi-liuyi.md。
+SANQI_RUMU = {
+    "乙": (2, "木墓于未，坤二宫"),
+    "丙": (6, "火墓于戌，乾六宫"),
+    "丁": (8, "火墓于丑，艮八宫"),
+}
+
+# 六仪击刑（通行表，三源一致无分歧）：
+# 戊→震三（甲子戊，子刑卯）、己→坤二（甲戌己，戌刑未）、庚→艮八（甲申庚，申刑寅）、
+# 辛→离九（甲午辛，午自刑）、壬→巽四（甲辰壬，辰自刑）、癸→巽四（甲寅癸，寅刑巳）。
+# 据《烟波钓叟歌句解》葛洪注+王璋宫位、《古今图书集成》。
+LIUYI_JIXING = {
+    "戊": (3, "甲子戊，子刑卯"),
+    "己": (2, "甲戌己，戌刑未"),
+    "庚": (8, "甲申庚，申刑寅"),
+    "辛": (9, "甲午辛，午自刑"),
+    "壬": (4, "甲辰壬，辰自刑"),
+    "癸": (4, "甲寅癸，寅刑巳"),
+}
+
 # 九星原始宫位——据《御定奇门宝鉴》九星定位（含中五天禽）
 STAR_HOME = {1: "天蓬", 2: "天芮", 3: "天冲", 4: "天辅", 5: "天禽",
              6: "天心", 7: "天柱", 8: "天任", 9: "天英"}
@@ -354,7 +382,9 @@ class QimenChart:
 
         支持三种定局法（由 self.dunjia_method 选择，默认 zhiyun）：
         - 置闰法（"zhiyun"，默认，据《烟波钓叟歌》正统）：以符头甲己日为准，芒种/大雪置闰
-        - 拆补法（"chaibu"）：以节气为绝对基准，每元5天，不置闰
+        - 拆补法（"chaibu"）：节气交刻为绝对基准、不置闰；三元界限仍循甲/己符头日
+          （残上→中元→下元→补上，据《神奇之门》；2026-12-19 审计 F7 修复，
+          旧版纯天数计数系茅山式做法，与文献不符）
         - 茅山法（"maoshan"）：本引擎未接入，显式回退置闰法并告警
 
         ⚠️ 三法不可混用：同一断局自始至终用同一套规则。
@@ -397,9 +427,13 @@ class QimenChart:
                 dun_str = "阳遁" if self.is_yang_dun else "阴遁"
             dlog(f"置闰法三元: 元={self.yuan}({self.yuan_idx}), 符头={self.fu_tou}, 置闰={self.zhi_run}, 所管节气={governed}")
         else:
-            # 拆补法（节气为绝对基准，直接用占时历法节气；无符头/超神概念）
+            # 拆补法（节气为绝对基准，直接用占时历法节气，不置闰；三元界限
+            # 仍循甲/己符头：残上→中→下→补上，见 sanzhi.jieqi.get_yuan。
+            # 显式传交节/次节气日期，避免 hour=12 推导与占时时刻不一致）
             self.jieqi_governed = None
-            yuan = get_yuan(self.year, self.month, self.day, jieqi, provider)
+            yuan = get_yuan(self.year, self.month, self.day, jieqi, provider,
+                            jieqi_date=lunar_data.prev_jieqi_date,
+                            next_jieqi_date=lunar_data.next_jieqi_date)
             self.yuan = ["上元", "中元", "下元"][yuan]
             self.yuan_idx = yuan
             self.zhi_run = False
@@ -633,6 +667,26 @@ class QimenChart:
         return result
 
     # ---- 输出 ----
+    def _check_rumu_jixing(self) -> dict:
+        """三奇入墓 / 六仪击刑断语（按天盘干落宫，通行口径）
+
+        2026-12-19 审计 F8：此前引擎只排盘不输出这两类断语，SKILL.md
+        判断要点（Step 3 看三奇入墓）无机器支撑。转盘/飞盘通用：
+        两盘式均把天盘干写入 chart[p]["tianpan"]。
+        """
+        rumu, jixing = [], []
+        for p in range(1, 10):
+            gan = self.chart.get(p, {}).get("tianpan")
+            if not gan:
+                continue
+            r = SANQI_RUMU.get(gan)
+            if r and r[0] == p:
+                rumu.append({"gan": gan, "palace": p, "reason": r[1]})
+            j = LIUYI_JIXING.get(gan)
+            if j and j[0] == p:
+                jixing.append({"gan": gan, "palace": p, "reason": j[1]})
+        return {"sanqi_rumu": rumu, "liuyi_jixing": jixing}
+
     def to_dict(self) -> dict:
         result = {
             "time_info": {
@@ -661,6 +715,8 @@ class QimenChart:
                        "palace": self.zhimen_palace},
             "chart": {str(k): v for k, v in self.chart.items()},
             "geju": self._match_geju(),
+            # 断语（2026-12-19 审计 F8）：三奇入墓/六仪击刑，按天盘干落宫通行口径
+            "duanyu": self._check_rumu_jixing(),
             "weather": self.weather,
         }
         return result
@@ -705,6 +761,15 @@ class QimenChart:
                 L.append(f"  [{g['level']}] {g['name']}（宫{g['palace']}）: {g['desc']}")
         else:
             L.append("🔍 格局：无特殊格局")
+        dy = d.get('duanyu') or {}
+        rumu, jixing = dy.get('sanqi_rumu') or [], dy.get('liuyi_jixing') or []
+        if rumu or jixing:
+            L.append("")
+            L.append("⚠️ 断语（天盘落宫·通行口径）：")
+            for r in rumu:
+                L.append(f"  三奇入墓：天盘{r['gan']}落宫{r['palace']}（{r['reason']}）——奇入墓库，力量埋没，不利施为")
+            for r in jixing:
+                L.append(f"  六仪击刑：天盘{r['gan']}落宫{r['palace']}（{r['reason']}）——直符加刑地，其刑甚急，诸事不宜")
         L.append("")
         L.append("💡 （仅供参考，决策需结合实际情况理性判断）")
         L.append("=" * 60)
