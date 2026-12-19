@@ -189,6 +189,30 @@ def get_yuan(year: int, month: int, day: int, lunar_provider=None) -> int:
     return YUAN_BY_FUTOU_ZHI[_day_zhi(ft, lunar_provider)]
 
 
+def get_governed_jieqi(ft: date, lunar_provider=None, probe_hour: int = 12) -> str:
+    """符头所管节气（拆补法 C3 口径，2026-12-19《神奇之门》实例复核定案）
+
+    规则：符头管 5 天 [ft, ft+4]。若某节气交节时刻落在符头段内，符头管
+    该节气——即「超神」：符头先到、节气后到，越级管将来到的节气（如符头
+    段恰覆霜降/小满交节，则管霜降/小满而非当前节气）；段内无交节时刻，
+    则管符头当日所在节气。
+
+    证据：《神奇之门》6 实例 + 书中 1995-06-11 演算例，本口径 7/7 一致
+    （其中 2 例为超神窗口，占时节气口径 4/7）；公开排盘 7 案例无超神窗口，
+    两口径同值。与置闰法 F6「局数取符头所管节气」原则同构（拆补不置闰版）。
+
+    实现注：两端同日时探测（缺省正午，与全库正午探测口径一致）。交节时刻
+    恰在 ft+4 日正午后时探测会归旧节气——罕见边界，如实标注。
+    """
+    if lunar_provider is None:
+        from .lunar import DefaultLunarProvider
+        lunar_provider = DefaultLunarProvider()
+    s0 = get_current_jieqi(ft.year, ft.month, ft.day, probe_hour, lunar_provider).name
+    d4 = ft + timedelta(days=4)
+    s4 = get_current_jieqi(d4.year, d4.month, d4.day, probe_hour, lunar_provider).name
+    return s4 if s4 != s0 else s0
+
+
 def get_yuan_canshang_variant(year: int, month: int, day: int, jieqi_name: str,
                               lunar_provider=None,
                               jieqi_date: Optional[date] = None,

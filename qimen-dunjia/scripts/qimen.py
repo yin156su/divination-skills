@@ -428,8 +428,13 @@ class QimenChart:
                 dun_str = "阳遁" if self.is_yang_dun else "阴遁"
             dlog(f"置闰法三元: 元={self.yuan}({self.yuan_idx}), 符头={self.fu_tou}, 置闰={self.zhi_run}, 所管节气={governed}")
         else:
-            # 拆补法（不置闰、不判超神接气；节气取占时历法节气，三元由
-            # ≤当日最近甲/己符头之地支定，见 sanzhi.jieqi.get_yuan）
+            # 拆补法（不置闰；三元由 ≤当日最近甲/己符头之地支定，见
+            # sanzhi.jieqi.get_yuan；节气取占时历法节气——C1 口径，于实际交节
+            # 时刻换局。流派注：《神奇之门》（张志春）用「符头所管节气」C3 口径
+            # （符头段内有交节时刻则提前管新节气，见 get_governed_jieqi），
+            # 2026-12-19 实例复测该书 7/7 合 C3，但与公开排盘 Q8（yi958，
+            # 2001-03-03 雨水上元阳9）冲突；本引擎从 20 例公开回归基线取 C1，
+            # C3 作存档变体，详见 references/chaoshen-jieqi.md）
             self.jieqi_governed = None
             yuan = get_yuan(self.year, self.month, self.day, provider)
             self.yuan = ["上元", "中元", "下元"][yuan]

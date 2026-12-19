@@ -45,7 +45,7 @@ from .dizhi import (
 from .jieqi import (
     JIEQI_LIST, JIEQI_TYPE, ZHONGQI_YUEJIANG, ZHONGQI_MAP, YUEJIANG_MAP, JIEQI_ORDER,
     get_current_jieqi, get_yuejiang, get_yang_yin_dun,
-    is_yang_dun, get_yuan, find_fu_tou, YUAN_BY_FUTOU_ZHI,
+    is_yang_dun, get_yuan, find_fu_tou, get_governed_jieqi, YUAN_BY_FUTOU_ZHI,
     YANG_DUN_JIEQI, YIN_DUN_JIEQI,
     YANG_JU_TABLE, YIN_JU_TABLE, get_ju_number,
     JieQiInfo,
@@ -88,7 +88,7 @@ __all__ = [
     # jieqi
     "JIEQI_LIST", "ZHONGQI_MAP", "YUEJIANG_MAP",
     "get_current_jieqi", "get_yuejiang", "get_yang_yin_dun",
-    "is_yang_dun", "get_yuan", "find_fu_tou", "YUAN_BY_FUTOU_ZHI",
+    "is_yang_dun", "get_yuan", "find_fu_tou", "get_governed_jieqi", "YUAN_BY_FUTOU_ZHI",
     "YANG_DUN_JIEQI", "YIN_DUN_JIEQI",
     "YANG_JU_TABLE", "YIN_JU_TABLE", "get_ju_number",
     "JieQiInfo",
