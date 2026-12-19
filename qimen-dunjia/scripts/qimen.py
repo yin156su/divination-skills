@@ -548,17 +548,24 @@ class QimenChart:
         # ---- 旬首仪本宫（值使门名与星轮之源；转盘中五已寄坤二）----
         pv = self._find_zhifu_palace()
 
-        # ---- 八门：值使门落宫计算（2026-12-18 审计 F2）----
+        # ---- 八门：值使门落宫计算（2026-12-18 审计 F2；2026-12-19 中五起数修正）----
         # 值使门 = 旬首仪地盘宫之本位门（《奇门遁甲统宗》"其门即为值使"；
         # 甲辰旬中五寄坤二 → 死门为值使，与《统宗》"甲辰在中宫寄于坤二……死门为使"合）。
-        # 落宫自旬首仪本宫起数：时支序号-旬首支序号=步数，阳顺阴逆，
+        # 门名从寄宫取（中五→坤二→死门）；落宫自旬首仪**实宫**起数
+        # （旬首仪在中五即自五宫起数）：时支序号-旬首支序号=步数，阳顺阴逆，
         # 数穿九宫含中五（《神奇之门》"辰时在五宫"）；落中五则寄坤二（转盘通行）。
+        # 2026-12-19 修正（真实案例 Q9）：旧版起数点误用寄宫值（中五→坤二），
+        # 甲戌旬（旬首仪己在中五）未时死门数落坎一而非巽四，门环整体偏移；
+        # 注释本自称"数穿九宫含中五"，代码与注释相悖。参考盘：2026-01-01 12时
+        # 值使死门落巽四（自五宫起 8 步：((5-1+8)%9)+1=4）。
         sz_idx = BRANCH_TO_IDX[self.shi_zhi]
         xun_zhi = self.xun_shou[1] if len(self.xun_shou) >= 2 else "子"
         xb_idx = BRANCH_TO_IDX.get(xun_zhi, 0)
         steps = (sz_idx - xb_idx) % 12
         zhishi_door = DOOR_HOME.get(pv, "开门")
-        palace = ((pv - 1 + steps * step) % 9) + 1
+        pv_actual = next((p for p, info in self.chart.items()
+                          if info.get("dipan") == self.xun_yi), pv)
+        palace = ((pv_actual - 1 + steps * step) % 9) + 1
         if palace == 5:
             palace = 2  # 中五寄坤二（转盘）
         self.zhimen_palace = palace

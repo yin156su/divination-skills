@@ -54,10 +54,13 @@ def test_f2_zhishi_door_and_palace():
         # 规则(a)：值使门 = 旬首仪本宫之本位门
         assert c.zhishi_door == DOOR_HOME[pv], (
             f"{y}-{m}-{d} {h}时 值使门应{DOOR_HOME[pv]}（旬首宫{pv}本位门），实际{c.zhishi_door}")
-        # 规则(b)：落宫自旬首宫起数，数穿九宫含中五，阳顺阴逆，落中五寄坤二
+        # 规则(b)：落宫自旬首仪**实宫**起数（中五即自五宫起，2026-12-19 修正），
+        # 数穿九宫含中五，阳顺阴逆，落中五寄坤二
         steps = (BR.index(c.shi_zhi) - BR.index(c.xun_shou[1])) % 12
         direction = 1 if c.is_yang_dun else -1
-        palace = ((pv - 1 + steps * direction) % 9) + 1
+        pv_actual = next(p for p in range(1, 10)
+                         if c.chart[p].get("dipan") == c.xun_yi)
+        palace = ((pv_actual - 1 + steps * direction) % 9) + 1
         if palace == 5:
             palace = 2
         assert c.zhimen_palace == palace, (
@@ -127,6 +130,20 @@ def test_to_text_ju_uses_governed_jieqi():
         line = next(x for x in c.to_text().splitlines() if x.startswith("局："))
         assert line.startswith(f"局：{expect} "), (
             f"{y}-{m}-{d} {h}时「局：」行应显示所管节气{expect}，实际：{line}")
+
+
+def test_f2b_zhishi_counts_from_center5_actual_palace():
+    """[F2 补充，2026-12-19 真实案例 Q9] 旬首仪在中五时，值使落宫须自**实宫五**
+    起数（数穿九宫含中五），而非自寄宫坤二起数。
+    公开参考盘：2026-01-01 12时（阳遁4局，甲戌旬，旬首仪己在中五，午时）
+    值使死门落巽四；旧版自坤二起数错得坎一，门环整体偏移。
+    门名仍从寄宫取（坤二本位门=死门）。"""
+    c = QimenChart(2026, 1, 1, 12, dunjia_method="chaibu")
+    assert c.xun_shou == "甲戌" and c.xun_yi == "己"
+    assert c.chart[5]["dipan"] == "己", "前提核定：旬首仪己确在中五"
+    assert c.zhishi_door == "死门" and c.zhimen_palace == 4, (
+        f"值使应死门落巽4，实际{c.zhishi_door}落宫{c.zhimen_palace}")
+    assert c.chart[c.zhimen_palace]["men"] == c.zhishi_door
 
 
 def run_all():
