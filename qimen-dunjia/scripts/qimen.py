@@ -732,7 +732,8 @@ class QimenChart:
         L.append(f"年柱：{d['time_info']['ganzhi_year']} 月柱：{d['time_info']['ganzhi_month']}")
         L.append(f"日柱：{d['time_info']['ganzhi_day']} 时柱：{d['time_info']['ganzhi_time']}")
         dun = "阳遁" if d['ju']['is_yang_dun'] else "阴遁"
-        L.append(f"局：{d['ju']['jieqi']} {d['ju']['yuan']} {dun}{d['ju']['ju_number']}局"
+        ju_qi = d['ju'].get('jieqi_governed') or d['ju']['jieqi']
+        L.append(f"局：{ju_qi} {d['ju']['yuan']} {dun}{d['ju']['ju_number']}局"
                  f"（定局法：{d['ju']['yuan_method']}"
                  + (f"，符头{d['ju']['fu_tou']}"
                     + ("，置闰" if d['ju']['zhi_run'] else "") if d['ju'].get('fu_tou') else "")

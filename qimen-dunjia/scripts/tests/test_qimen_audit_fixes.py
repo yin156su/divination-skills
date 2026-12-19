@@ -117,6 +117,18 @@ def test_zhimen_json_field():
     assert d["zhimen"]["palace"] == c.zhimen_palace
 
 
+def test_to_text_ju_uses_governed_jieqi():
+    """[F6 显示] to_text「局：」行应显示符头所管节气而非历法节气。
+    2026-12-19 超神期实历大雪，符头甲子越级管冬至；2002-04-07 历法清明，
+    符头甲辰所管春分。旧版误显示历法节气，标签与局数自相矛盾。"""
+    for y, m, d, h, expect in [(2026, 12, 19, 12, "冬至"), (2002, 4, 7, 8, "春分")]:
+        c = QimenChart(y, m, d, h)
+        assert c.to_dict()["ju"]["jieqi_governed"] == expect
+        line = next(x for x in c.to_text().splitlines() if x.startswith("局："))
+        assert line.startswith(f"局：{expect} "), (
+            f"{y}-{m}-{d} {h}时「局：」行应显示所管节气{expect}，实际：{line}")
+
+
 def run_all():
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     for t in tests:
