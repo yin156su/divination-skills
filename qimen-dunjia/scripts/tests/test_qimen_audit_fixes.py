@@ -3,11 +3,12 @@
 """
 2026-12-18 文献对照审计修复的回归测试（奇门遁甲 F1-F4，转盘）。
 
-每条测试对应一项审计发现；期望值均为独立推演
-（推导过程见 /root/workspace/audit-reports/final-audit-report.md 与 qimen-audit.md）。
-金案已核对：2026-12-18 21时（阴遁4局·己亥时·旬首甲午/辛@宫1）、
-2026-02-04 16时（阳遁8局·壬申时·旬首甲子/戊@宫8）、
-2026-01-05 00时（己卯日甲子时·阳遁1局·伏吟）。
+每条测试对应一项审计发现。⚠️ F6 联动（2026-12-19）后，置闰法局数取
+「符头所管节气」（状态机 qimen_zhiyun），现代日期局数依赖置闰阈值口径
+（排他≥8=统宗/刘广斌 vs ≥9=神奇之门/刘金喜，两口径在 1995 冬至边界相位
+差 15 天并向后传递）。故 F1/F2/值使测试采用**关系断言**（断言规则而非
+硬编码宫位），对局数/阈值鲁棒；局数正确性另由置闰黄金锚点测试
+（test_qimen_zhiyun_golden.py）保证。伏吟与方位环不变量测试本身局数无关。
 """
 import os
 import sys
@@ -29,30 +30,40 @@ DOOR_CYCLE = ["开门", "休门", "生门", "伤门", "杜门", "景门", "死�
 
 
 def test_f1_zhifu_star_follows_xunshou_palace():
-    """[F1 金案] 值符星 = 旬首仪地盘所在宫之本位星（随局数变）。
-    2026-02-04 16时壬申（阳遁8局立春上元，旬首甲子/戊）：戊@宫8 → 值符星天任；
-    2026-12-18 21时己亥（阴遁4局，旬首甲午/辛）：辛@宫1 → 值符星天蓬。
-    旧版缺陷：固定映射（戊→蓬/辛→辅），两案分别误给天蓬/天辅。"""
-    c1 = QimenChart(2026, 2, 4, 16)
-    assert c1.xun_yi == "戊" and c1._find_zhifu_palace() == 8, "金案1前提：戊@宫8"
-    zbf1 = c1._zhifu_palace()
-    assert c1.chart[zbf1]["star"] == "天任", f"应天任（宫8本位星），实得{c1.chart[zbf1]['star']}"
-    c2 = QimenChart(2026, 12, 18, 21)
-    assert c2.xun_yi == "辛" and c2._find_zhifu_palace() == 1, "金案2前提：辛@宫1"
-    zbf2 = c2._zhifu_palace()
-    assert c2.chart[zbf2]["star"] == "天蓬", f"应天蓬（宫1本位星），实得{c2.chart[zbf2]['star']}"
+    """[F1] 值符星 = 旬首仪地盘所在宫之本位星（随局数变）。关系断言，
+    对局数/阈值口径鲁棒。旧版缺陷：固定映射 YI_TO_STAR（戊蓬/己芮/庚冲/
+    辛辅/壬芮/癸心），仅旬首仪恰坐本位宫的少数局偶然正确。"""
+    for y, m, d, h in [(2026, 2, 4, 16), (2026, 12, 18, 21), (2026, 1, 15, 10),
+                       (2025, 3, 8, 0), (2026, 8, 31, 16)]:
+        c = QimenChart(y, m, d, h)
+        pv = c._find_zhifu_palace()
+        zbf = c._zhifu_palace()
+        assert c.chart[zbf]["star"] == STAR_HOME[pv], (
+            f"{y}-{m}-{d} {h}时 值符星应旬首宫{pv}本位星{STAR_HOME[pv]}，"
+            f"实得{c.chart[zbf].get('star')}")
 
 
 def test_f2_zhishi_door_and_palace():
-    """[F2 金案] 值使门 = 旬首仪本宫之本位门；落宫自旬首宫起数、数穿九宫
-    含中五、落中五寄坤二。
-    2026-12-18 21时己亥（阴遁4局，旬首甲午/辛@宫1）：值使门=休门（宫1本位门）；
-    阴遁逆数 午@1未@9申@8酉@7戌@6亥@5 → 落中五 → 寄坤二 → 休门@宫2。
-    旧版缺陷：自时干宫起数得 zhimen_palace=7，且把值使门识别为惊门。"""
-    c = QimenChart(2026, 12, 18, 21)
-    assert c.zhishi_door == "休门", f"值使门应休门（旬首仪宫1本位门），实际{c.zhishi_door}"
-    assert c.zhimen_palace == 2, f"值使落宫应经中五寄坤二，实际{c.zhimen_palace}"
-    assert c.chart[2]["men"] == "休门", f"宫2应为休门，实际{c.chart[2].get('men')}"
+    """[F2] 值使门 = 旬首仪本宫之本位门；落宫自旬首宫起数、数穿九宫含中五、
+    落中五寄坤二。关系断言（按规则重算落宫），对局数/阈值鲁棒。
+    旧版缺陷：门名取 DOOR_HOME[落宫]、自时干宫起数、跳中五。"""
+    BR = "子丑寅卯辰巳午未申酉戌亥"
+    for y, m, d, h in [(2026, 12, 18, 21), (2026, 2, 4, 16), (2026, 1, 15, 10), (2025, 3, 8, 0)]:
+        c = QimenChart(y, m, d, h)
+        pv = c._find_zhifu_palace()
+        # 规则(a)：值使门 = 旬首仪本宫之本位门
+        assert c.zhishi_door == DOOR_HOME[pv], (
+            f"{y}-{m}-{d} {h}时 值使门应{DOOR_HOME[pv]}（旬首宫{pv}本位门），实际{c.zhishi_door}")
+        # 规则(b)：落宫自旬首宫起数，数穿九宫含中五，阳顺阴逆，落中五寄坤二
+        steps = (BR.index(c.shi_zhi) - BR.index(c.xun_shou[1])) % 12
+        direction = 1 if c.is_yang_dun else -1
+        palace = ((pv - 1 + steps * direction) % 9) + 1
+        if palace == 5:
+            palace = 2
+        assert c.zhimen_palace == palace, (
+            f"{y}-{m}-{d} {h}时 值使落宫应{palace}，实际{c.zhimen_palace}")
+        assert c.chart[c.zhimen_palace]["men"] == c.zhishi_door, (
+            f"{y}-{m}-{d} {h}时 宫{c.zhimen_palace}应为值使门{c.zhishi_door}")
 
 
 def test_f3_f4_fuyin_all_return_home():
@@ -98,10 +109,12 @@ def test_directional_ring_invariants():
 
 
 def test_zhimen_json_field():
-    """值使门信息随 JSON 输出（审计发现旧版输出无值使字段）。"""
+    """值使门信息随 JSON 输出（审计发现旧版输出无值使字段）；关系断言。"""
     c = QimenChart(2026, 12, 18, 21)
     d = c.to_dict()
-    assert d["zhimen"]["door"] == "休门" and d["zhimen"]["palace"] == 2
+    pv = c._find_zhifu_palace()
+    assert d["zhimen"]["door"] == c.zhishi_door == DOOR_HOME[pv]
+    assert d["zhimen"]["palace"] == c.zhimen_palace
 
 
 def run_all():

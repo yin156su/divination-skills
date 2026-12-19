@@ -386,9 +386,19 @@ class QimenChart:
             self.zhi_run = yuan_info["zhi_run"]
             self.fu_tou = yuan_info["fu_tou"]
             self.yuan_method = "置闰法"
-            dlog(f"置闰法三元: 元={self.yuan}({self.yuan_idx}), 符头={self.fu_tou}, 置闰={self.zhi_run}")
+            # F6（2026-12-19 审计修复）：局数取「符头所管节气」，非占时历法节气。
+            # 超神/接气/闰奇期两者可不同（如大雪闰奇下元=阴遁1局 vs 冬至上元=阳遁1局，同数异遁）。
+            # 状态机（qimen_zhiyun）已按所管节气算好局/遁，此处同步定局用节气与 is_yang_dun。
+            governed = yuan_info.get("jieqi_governed")
+            self.jieqi_governed = governed
+            if governed:
+                jieqi = governed
+                self.is_yang_dun = is_yang_dun(governed)
+                dun_str = "阳遁" if self.is_yang_dun else "阴遁"
+            dlog(f"置闰法三元: 元={self.yuan}({self.yuan_idx}), 符头={self.fu_tou}, 置闰={self.zhi_run}, 所管节气={governed}")
         else:
-            # 拆补法
+            # 拆补法（节气为绝对基准，直接用占时历法节气；无符头/超神概念）
+            self.jieqi_governed = None
             yuan = get_yuan(self.year, self.month, self.day, jieqi, provider)
             self.yuan = ["上元", "中元", "下元"][yuan]
             self.yuan_idx = yuan
@@ -642,6 +652,7 @@ class QimenChart:
                 "yuan_method": self.yuan_method,
                 "fu_tou": self.fu_tou,
                 "zhi_run": self.zhi_run,
+                "jieqi_governed": getattr(self, "jieqi_governed", None),  # F6：符头所管节气（置闰法定局依据）
             },
             "xun_shou": self.xun_shou,
             "xun_yi": self.xun_yi,

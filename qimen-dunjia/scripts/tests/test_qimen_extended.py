@@ -158,18 +158,25 @@ def test_zhiyun_zhiyun_available():
 
 
 def test_zhiyun_yuan_method():
-    """置闰法三元判断测试"""
-    # 2026-01-15 处于大雪置闰区间（大雪结束超神>9天，小寒置闰重复大雪三元）
+    """置闰法三元判断测试（2026-12-19 F6 重写）。
+
+    旧版断言 2026-01-15「大雪置闰 zhi_run=True/符头己亥」——系旧引擎超神极性
+    颠倒的 bug 输出（审计实测 chao_shen=644 天垃圾，且与其注释「己丑日」自相
+    矛盾）。新状态机（qimen_zhiyun，验证版）正确给出：己丑符头/下元/不置闰。
+    """
     c = QimenChart(2026, 1, 15, 10)
-    assert hasattr(c, 'yuan_idx'), "应有yuan_idx属性"
-    assert hasattr(c, 'zhi_run'), "应有zhi_run属性"
-    assert hasattr(c, 'fu_tou'), "应有fu_tou属性"
-    # 置闰法下应识别出置闰状态
-    # 2026-01-15 是己丑日，所在元符头为己亥（己丑日本身即符头起元）
-    assert c.zhi_run == True, "2026-01-15应处于置闰状态（大雪置闰）"
-    assert c.fu_tou == "己亥", f"符头应为己亥，实际{c.fu_tou}"
+    assert hasattr(c, 'yuan_idx') and hasattr(c, 'zhi_run') and hasattr(c, 'fu_tou')
+    # 2026-01-15 为己丑日（本身即符头），管小寒、下元、阳遁5局；非置闰期
+    assert c.fu_tou == "己丑", f"符头应为己丑（2026-01-15 己丑日），实际{c.fu_tou}"
     assert c.yuan == "下元", f"元应为下元，实际{c.yuan}"
-    print(f"✅ 置闰法三元正确：{c.yuan} 符头={c.fu_tou} 置闰={c.zhi_run}")
+    assert c.zhi_run == False, "2026-01-15 非置闰期（旧版『大雪置闰』系 bug）"
+    assert c.yuan_method == "置闰法", f"定局法应标置闰法，实际{c.yuan_method}"
+    # 黄金锚点置闰检测：1995-12-14 己卯符头（阈值8=统宗口径）超神冬至8日 → 大雪闰奇
+    c2 = QimenChart(1995, 12, 14, 12)
+    assert c2.zhi_run == True, "1995-12-14 应处大雪闰奇（阈值8口径，黄金锚点）"
+    assert c2.fu_tou == "己卯", f"1995-12-14 符头应己卯，实际{c2.fu_tou}"
+    print(f"✅ 置闰法三元正确：2026-01-15 {c.yuan} 符头={c.fu_tou} 置闰={c.zhi_run}；"
+          f"1995-12-14 置闰={c2.zhi_run}")
 
 
 def test_zhiyun_zhiyun_vs_chaibu():
@@ -215,13 +222,19 @@ def test_zhifu_palace_zhongwu_ji_kun2():
     历史缺陷：_find_zhifu_palace() 直接返回 5，调用方
     EIGHT_PALACE_ORDER.index(5) 抛错后兜底到宫1，导致八门/八神整盘错位。
 
-    注：旧版靠"2025-03-08 00时恰命中中五"做定点验证；旬首改为按时柱后
-    该单局不再命中（时柱戊子 → 甲申旬/庚 → 仪庚在宫6），故改为直接
-    校验寄宫规则，覆盖面反而更大（2880 盘 + 直测）。
+    注：旧版靠"2025-03-08 00时恰命中中五"做定点验证；旬首改为按时柱后该单局
+    一度不再命中；2026-12-19 F6 联动（局数取符头所管节气）后该局数再变（庚在
+    地盘恰居中五→重新命中）。故直测一并改为关系断言（对局数/阈值口径鲁棒），
+    另以两段关系扫描（约 2880 盘）校验寄宫与不越界规则。
     """
-    # 直测规则：旬首仪落中五 → 寄坤二
+    # 直测规则（关系断言，对局数/阈值口径鲁棒）：值符起宫 = 旬首仪地盘所在宫，中五寄坤二
     c0 = QimenChart(2025, 3, 8, 0)
-    assert c0.xun_yi == "庚" and c0._find_zhifu_palace() == 6
+    assert c0.xun_yi == "庚", f"时柱戊子→甲申旬→旬首仪应庚，实际{c0.xun_yi}"
+    yi_palace = next(p for p in (1, 2, 3, 4, 5, 6, 7, 8, 9) if c0.chart[p]["dipan"] == c0.xun_yi)
+    expected = 2 if yi_palace == 5 else yi_palace
+    assert c0._find_zhifu_palace() == expected, (
+        f"旬首仪{c0.xun_yi}在地盘宫{yi_palace}，值符起宫应{expected}（中五寄坤二），"
+        f"实际{c0._find_zhifu_palace()}")
     # 用一个仪确在中五的盘面直测（遍历年内找命中者）
     hit = None
     for m in range(1, 13):
